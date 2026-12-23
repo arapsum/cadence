@@ -1,6 +1,7 @@
 //! Planning records shared by the calendar, backups and interchange.
 
 pub mod filters;
+pub mod tasks;
 
 use std::collections::HashSet;
 
@@ -33,13 +34,19 @@ impl DateSpan {
 pub struct PlanningData {
     pub spans: Vec<DateSpan>,
     pub filters: filters::SavedFilters,
+    pub tasks: tasks::TaskBoard,
 }
 
 impl PlanningData {
     pub(crate) fn validate(&self, categories: &[Category], events: &[Event]) -> Result<(), String> {
         let known = |id| categories.iter().any(|category| category.id() == id);
         self.filters.validate(categories)?;
+        self.tasks.validate()?;
+        if self.tasks.items.iter().any(|task| !known(task.category_id)) {
+            return Err("A planning task references an unknown category.".into());
+        }
         let mut ids: HashSet<_> = events.iter().map(Event::id).collect();
+        ids.extend(self.tasks.items.iter().map(|task| task.id));
         for span in &self.spans {
             if !ids.insert(span.id) || !known(span.category_id) {
                 return Err("An all-day event has a duplicate ID or missing category.".into());
@@ -55,6 +62,12 @@ impl PlanningData {
     pub fn category_usage(&self, id: CategoryId) -> usize {
         self.filters.category_usage(id)
             + self
+                .tasks
+                .items
+                .iter()
+                .filter(|task| task.category_id == id)
+                .count()
+            + self
                 .spans
                 .iter()
                 .filter(|span| span.category_id == id)
@@ -63,6 +76,11 @@ impl PlanningData {
 
     pub fn replace_category(&mut self, from: CategoryId, to: CategoryId) {
         self.filters.replace_category(from, to);
+        for task in &mut self.tasks.items {
+            if task.category_id == from {
+                task.category_id = to;
+            }
+        }
         for span in &mut self.spans {
             if span.category_id == from {
                 span.category_id = to;
