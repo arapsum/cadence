@@ -106,7 +106,7 @@ pub(super) fn render_titlebar_actions(
     cx: &Context<'_, CadenceView>,
 ) -> gpui_kit::AnyElement {
     if view.is_bulk_selecting() {
-        return render_bulk_selection_actions(view, cx);
+        return super::bulk_delete::render_bulk_selection_actions(view, cx);
     }
     let width = window.viewport_size().width.as_f32();
     let show_filter = width >= 960.0;
@@ -168,60 +168,6 @@ pub(super) fn render_titlebar_actions(
         .w_full()
         .child(leading)
         .child(trailing)
-        .into_any_element()
-}
-
-fn render_bulk_selection_actions(
-    view: &CadenceView,
-    cx: &Context<'_, CadenceView>,
-) -> gpui_kit::AnyElement {
-    let selected_count = view.bulk_selection_count();
-    let all_selected = view.bulk_all_selected();
-    let selectable_count = view.bulk_selectable_count();
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .text_sm()
-                .font_medium()
-                .text_color(cx.theme().foreground)
-                .child(format!("{selected_count} selected")),
-        )
-        .child(
-            Button::new("bulk-select-all")
-                .outline()
-                .small()
-                .label(if all_selected {
-                    "Clear all"
-                } else {
-                    "Select all"
-                })
-                .disabled(selectable_count == 0)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.select_all_visible_events(cx);
-                })),
-        )
-        .child(
-            Button::new("bulk-delete-selected")
-                .danger()
-                .small()
-                .label(format!("Delete {selected_count}"))
-                .disabled(selected_count == 0)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.confirm_delete_selected(window, cx);
-                })),
-        )
-        .child(
-            Button::new("bulk-cancel")
-                .ghost()
-                .small()
-                .label("Cancel")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.cancel_event_selection(cx);
-                })),
-        )
         .into_any_element()
 }
 

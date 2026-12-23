@@ -1,5 +1,9 @@
-use gpui_kit::component::{WindowExt as _, button::Button, notification::Notification};
-use gpui_kit::{Context, Window};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _, WindowExt as _,
+    button::{Button, ButtonVariants as _},
+    notification::Notification,
+};
+use gpui_kit::{AnyElement, Context, Window, div, prelude::*};
 
 use crate::{
     domain::{OccurrenceId, RecurrenceException},
@@ -10,6 +14,60 @@ use super::{
     history::{CalendarChange, ChangeKind},
     state::{CadenceView, HistoryEffect},
 };
+
+pub(super) fn render_bulk_selection_actions(
+    view: &CadenceView,
+    cx: &Context<'_, CadenceView>,
+) -> AnyElement {
+    let selected_count = view.bulk_selection_count();
+    let all_selected = view.bulk_all_selected();
+    let selectable_count = view.bulk_selectable_count();
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(
+            div()
+                .text_sm()
+                .font_medium()
+                .text_color(cx.theme().foreground)
+                .child(format!("{selected_count} selected")),
+        )
+        .child(
+            Button::new("bulk-select-all")
+                .outline()
+                .small()
+                .label(if all_selected {
+                    "Clear all"
+                } else {
+                    "Select all"
+                })
+                .disabled(selectable_count == 0)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.select_all_visible_events(cx);
+                })),
+        )
+        .child(
+            Button::new("bulk-delete-selected")
+                .danger()
+                .small()
+                .label(format!("Delete {selected_count}"))
+                .disabled(selected_count == 0)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.confirm_delete_selected(window, cx);
+                })),
+        )
+        .child(
+            Button::new("bulk-cancel")
+                .ghost()
+                .small()
+                .label("Cancel")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.cancel_event_selection(cx);
+                })),
+        )
+        .into_any_element()
+}
 
 impl CadenceView {
     /// Opens confirmation for the currently selected visible occurrences.
