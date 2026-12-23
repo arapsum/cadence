@@ -1,4 +1,8 @@
 //! Find open intervals without treating a hidden category as free time.
+mod hours;
+
+pub use hours::{DayHours, WorkingHours};
+
 use jiff::civil::{Date, Time};
 
 use crate::{
@@ -57,14 +61,24 @@ impl Schedule {
     ) -> Result<Self, RepositoryError> {
         let settings = repo.settings()?;
         let events = repo.occurrences(range)?;
+        let planning = repo.planning();
+        let calendar_hours = (settings.day_start(), settings.day_end());
         let mut days = Vec::new();
         let mut date = range.start().max(now.0);
         while date < range.end() {
-            if !repo.planning().spans.iter().any(|span| span.contains(date)) {
+            if let Some((start, end)) = planning
+                .working_hours
+                .get(date.weekday())
+                .window(calendar_hours)
+                && !planning
+                    .spans
+                    .iter()
+                    .any(|span| span.contains(date) && !planning.free_spans.contains(&span.id))
+            {
                 let start = if date == now.0 {
-                    now.1.max(settings.day_start())
+                    now.1.max(start)
                 } else {
-                    settings.day_start()
+                    start
                 };
                 let from = events.partition_point(|event| event.date() < date);
                 let busy = events[from..]
@@ -80,7 +94,7 @@ impl Schedule {
                 days.push(Workday {
                     date,
                     start: ceiling(start),
-                    end: minutes_since_midnight(settings.day_end()),
+                    end: minutes_since_midnight(end),
                     busy,
                 });
             }
@@ -143,13 +157,15 @@ pub fn short_buffer(event: &EventOccurrence, start: Time, end: Time, minutes: u1
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
     use crate::{
         domain::{Event, EventDraft, EventId},
-        planning::DateSpan,
+        planning::{DateSpan, PlanningData},
         store::default_categories,
     };
-    use jiff::civil::{date, time};
+    use jiff::civil::{Weekday, date, time};
 
     #[test]
     fn buffers_respect_hidden_events_all_day_spans_and_current_time() {
@@ -233,5 +249,96 @@ mod tests {
         };
         assert_eq!(schedule.find(10, 0).openings.len(), 1);
         assert_eq!(schedule.find(10, 5).openings, []);
+    }
+
+    #[test]
+    fn weekdays_can_use_custom_calendar_or_no_working_hours() {
+        let mut repo = InMemoryRepository::with_defaults();
+        let hours = &mut repo.planning_mut().working_hours;
+        let monday = date(2027, 1, 4);
+        let wednesday = date(2027, 1, 6);
+        let start = time(9, 30, 0, 0);
+        let end = time(16, 15, 0, 0);
+        hours.set(Weekday::Monday, DayHours::Custom { start, end });
+        hours.set(Weekday::Tuesday, DayHours::Off);
+        assert!(hours.validate().is_ok());
+        let round_trip: WorkingHours =
+            serde_json::from_str(&serde_json::to_string(hours).unwrap()).unwrap();
+        assert_eq!(*hours, round_trip);
+
+        let range = DateRange::new(monday, wednesday.tomorrow().unwrap()).unwrap();
+        let schedule = Schedule::read(&repo, range, (monday, time(10, 0, 0, 0))).unwrap();
+        assert_eq!(
+            schedule.find(30, 0).openings,
+            [
+                Opening {
+                    date: monday,
+                    start: time(10, 0, 0, 0),
+                    end
+                },
+                Opening {
+                    date: wednesday,
+                    start: time(6, 0, 0, 0),
+                    end: time(22, 0, 0, 0)
+                },
+            ]
+        );
+
+        let mut invalid = round_trip;
+        invalid.set(
+            Weekday::Monday,
+            DayHours::Custom {
+                start: end,
+                end: start,
+            },
+        );
+        assert!(invalid.validate().is_err());
+    }
+
+    #[test]
+    fn free_all_day_spans_leave_openings_but_busy_overlaps_still_block() {
+        let defaults: PlanningData = serde_json::from_str(r#"{"spans":[]}"#).unwrap();
+        assert_eq!(
+            defaults.working_hours.get(Weekday::Monday),
+            DayHours::Calendar
+        );
+        assert_eq!(defaults.free_spans, BTreeSet::new());
+
+        let mut repo = InMemoryRepository::with_defaults();
+        let category = default_categories().remove(0);
+        let category_id = category.id();
+        repo.create_category(category).unwrap();
+        let first = date(2027, 1, 8);
+        let second = date(2027, 1, 9);
+        let end = date(2027, 1, 10);
+        let free_id = EventId::new();
+        let busy_id = EventId::new();
+        let planning = repo.planning_mut();
+        planning.free_spans.insert(free_id);
+        for (id, start, title) in [(free_id, first, "Day of note"), (busy_id, second, "Away")] {
+            planning.spans.push(DateSpan {
+                id,
+                title: title.into(),
+                start,
+                end,
+                category_id,
+                notes: None,
+            });
+        }
+        let range = DateRange::new(first, end).unwrap();
+        let now = (first, time(7, 0, 0, 0));
+        let schedule = Schedule::read(&repo, range, now).unwrap();
+        assert_eq!(
+            schedule.find(30, 0).openings,
+            [Opening {
+                date: first,
+                start: now.1,
+                end: time(22, 0, 0, 0)
+            }]
+        );
+
+        let mut invalid = repo.snapshot().unwrap();
+        invalid.planning.free_spans.insert(EventId::new());
+        assert!(InMemoryRepository::from_snapshot(&invalid).is_err());
     }
 }

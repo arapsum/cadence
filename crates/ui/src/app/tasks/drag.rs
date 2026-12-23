@@ -58,9 +58,14 @@ impl CadenceView {
             return false;
         }
         self.commit_plan(window, cx, move |repo| {
-            let task = repo
-                .planning()
-                .tasks
+            let board = &repo.planning().tasks;
+            if board
+                .task_details(id)
+                .is_some_and(cadence_core::planning::tasks::TaskDetails::is_complete)
+            {
+                return Err("Reopen this task before scheduling it.".to_owned());
+            }
+            let task = board
                 .task(id)
                 .ok_or_else(|| "This task is no longer available.".to_owned())?;
             let end = task.end_time(start).ok_or_else(|| {
@@ -119,12 +124,14 @@ impl CadenceView {
         window: &Window,
     ) -> Option<TaskDropPreview> {
         let (date, start) = self.drop_position(surface, column_width, window)?;
-        let end = self
-            .repository
-            .planning()
-            .tasks
-            .task(payload.id)?
-            .end_time(start)?;
+        let board = &self.repository.planning().tasks;
+        if board
+            .task_details(payload.id)
+            .is_some_and(cadence_core::planning::tasks::TaskDetails::is_complete)
+        {
+            return None;
+        }
+        let end = board.task(payload.id)?.end_time(start)?;
         if let Some(previous) = self.task_ui.drop_preview
             && previous.id == payload.id
             && previous.surface == surface

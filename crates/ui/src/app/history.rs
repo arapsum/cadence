@@ -22,6 +22,10 @@ pub(super) enum ChangeKind {
     Delete,
     /// Multiple events were deleted as one atomic operation.
     DeleteMany,
+    /// Selected occurrences received a new category.
+    ReclassifyMany,
+    /// Selected occurrences were copied to a different schedule.
+    CopySchedule,
     /// A new category was created.
     CreateCategory,
     /// A category's editable fields were changed.
@@ -45,6 +49,8 @@ impl ChangeKind {
             Self::Resize => "resize event",
             Self::Delete => "delete event",
             Self::DeleteMany => "delete events",
+            Self::ReclassifyMany => "change event categories",
+            Self::CopySchedule => "copy schedule",
             Self::CreateCategory => "create category",
             Self::EditCategory => "edit category",
             Self::DeleteCategory => "delete category",

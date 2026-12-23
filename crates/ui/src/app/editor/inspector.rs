@@ -162,14 +162,31 @@ fn open_inspector_dialog(
                 let date_label = date_label.clone();
                 let time_label = time_label.clone();
                 let notes = notes.clone();
+                let save_owner = owner.clone();
                 move |content, _, cx| {
-                    content.child(inspector_details(
-                        category_label.clone(),
-                        date_label.clone(),
-                        time_label.clone(),
-                        notes.clone(),
-                        cx,
-                    ))
+                    content
+                        .child(inspector_details(
+                            category_label.clone(),
+                            date_label.clone(),
+                            time_label.clone(),
+                            notes.clone(),
+                            cx,
+                        ))
+                        .child(
+                            Button::new("save-as-template")
+                                .ghost()
+                                .label("Save as template…")
+                                .on_click({
+                                    let owner = save_owner.clone();
+                                    move |_, window, app| {
+                                        owner
+                                            .update(app, |view, cx| {
+                                                view.capture_template(event_id, window, cx);
+                                            })
+                                            .ok();
+                                    }
+                                }),
+                        )
                 }
             })
             .footer(inspector_footer(owner.clone(), event_id, duplicate.clone()))

@@ -83,6 +83,20 @@ impl CadenceView {
         if !self.is_calendar_editable() {
             return false;
         }
+        self.commit_calendar_change(ChangeKind::Plan, window, cx, update)
+    }
+
+    /// Applies a snapshot change and records it as one history action.
+    pub(in crate::app) fn commit_calendar_change(
+        &mut self,
+        kind: ChangeKind,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+        update: impl FnOnce(&mut InMemoryRepository) -> Result<(), String>,
+    ) -> bool {
+        if !self.is_interactive() {
+            return false;
+        }
         let prepare = || {
             let before = self.repository.snapshot().map_err(|e| e.to_string())?;
             let mut edited = self.repository.clone();
@@ -110,7 +124,7 @@ impl CadenceView {
             super::HistoryEffect::Record(CalendarChange::Snapshot {
                 before: Box::new(before),
                 after: Box::new(after),
-                kind: ChangeKind::Plan,
+                kind,
             }),
             cx,
         );

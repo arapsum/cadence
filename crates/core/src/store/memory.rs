@@ -15,6 +15,8 @@ use crate::domain::{
 
 use super::{AppPreferences, PersistenceSnapshot, TimetableRepository};
 
+mod selection;
+
 /// In-memory implementation of the timetable repository contract.
 ///
 /// # Fields

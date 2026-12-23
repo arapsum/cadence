@@ -1,9 +1,10 @@
 use gpui_kit::component::{
-    ActiveTheme as _, FocusTrapElement as _, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, FocusTrapElement as _, IconName, Sizable as _,
+    StyledExt as _,
     button::{Button, ButtonVariants as _},
     skeleton::Skeleton,
 };
-use gpui_kit::{Context, IntoElement, Render, Window, div, prelude::*, px};
+use gpui_kit::{Context, Div, IntoElement, Render, Window, div, prelude::*, px};
 
 use crate::components::title_bar::CadenceTitleBar;
 
@@ -17,7 +18,7 @@ use super::{
 impl Render for CadenceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let error = self.error.clone();
-        div()
+        let root = div()
             .track_focus(&self.calendar_focus)
             .key_context(actions::CALENDAR_CONTEXT)
             .on_action(cx.listener(|this, _: &actions::PreviousPeriod, _, cx| {
@@ -61,26 +62,8 @@ impl Render for CadenceView {
             }))
             .on_action(cx.listener(|this, _: &actions::Redo, window, cx| {
                 this.redo(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &actions::SelectAllEvents, _, cx| {
-                this.select_all_visible_events(cx);
-            }))
-            .on_action(
-                cx.listener(|this, _: &actions::DeleteSelectedEvents, window, cx| {
-                    this.confirm_delete_selected(window, cx);
-                }),
-            )
-            .on_action(
-                cx.listener(|this, _: &actions::CancelManipulation, window, cx| {
-                    if this.day_plan_open && this.manipulation.is_none() {
-                        this.close_day_plan(window, cx);
-                    } else if this.is_bulk_selecting() {
-                        this.cancel_event_selection(cx);
-                    } else {
-                        this.cancel_manipulation(window, cx);
-                    }
-                }),
-            )
+            }));
+        bind_selection_actions(root, cx)
             .v_flex()
             .relative()
             .size_full()
@@ -90,7 +73,11 @@ impl Render for CadenceView {
                 CadenceTitleBar::new("Cadence")
                     .close_to_tray()
                     .leading(toolbar::render_titlebar_history(self, cx))
-                    .controls(toolbar::render_titlebar_actions(self, window, cx)),
+                    .controls(if self.day_plan_open && self.is_bulk_selecting() {
+                        div().into_any_element()
+                    } else {
+                        toolbar::render_titlebar_actions(self, window, cx)
+                    }),
             )
             .when_some(error, |this, error| {
                 this.child(
@@ -109,17 +96,44 @@ impl Render for CadenceView {
     }
 }
 
+fn bind_selection_actions(view: Div, cx: &Context<'_, CadenceView>) -> Div {
+    view.on_action(cx.listener(|this, _: &actions::SelectAllEvents, _, cx| {
+        this.select_all_visible_events(cx);
+    }))
+    .on_action(
+        cx.listener(|this, _: &actions::DeleteSelectedEvents, window, cx| {
+            this.confirm_delete_selected(window, cx);
+        }),
+    )
+    .on_action(
+        cx.listener(|this, _: &actions::ChangeSelectedCategory, window, cx| {
+            this.open_bulk_category(window, cx);
+        }),
+    )
+    .on_action(
+        cx.listener(|this, _: &actions::CopySelectedSchedule, window, cx| {
+            this.open_copy_schedule(window, cx);
+        }),
+    )
+    .on_action(
+        cx.listener(|this, _: &actions::CancelManipulation, window, cx| {
+            if this.is_bulk_selecting() {
+                this.cancel_event_selection(cx);
+            } else if this.day_plan_open && this.manipulation.is_none() {
+                this.close_day_plan(window, cx);
+            } else {
+                this.cancel_manipulation(window, cx);
+            }
+        }),
+    )
+}
+
 fn render_day_plan_sheet(
     view: &mut CadenceView,
     window: &Window,
     cx: &mut Context<'_, CadenceView>,
 ) -> gpui_kit::AnyElement {
     let owner = cx.entity().downgrade();
-    let title = view
-        .state
-        .selected_date()
-        .strftime("%A, %B %-d")
-        .to_string();
     let focus = view.day_plan_focus.clone();
 
     div()
@@ -156,48 +170,16 @@ fn render_day_plan_sheet(
                 .shadow_xl()
                 .track_focus(&focus)
                 .on_click(|_, _, app| app.stop_propagation())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .h(px(48.0))
-                        .flex_shrink_0()
-                        .px_4()
-                        .border_b_1()
-                        .border_color(cx.theme().border.opacity(0.72))
-                        .child(
-                            div()
-                                .v_flex()
-                                .gap_0()
-                                .child(div().text_sm().font_semibold().child("Day plan"))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(title),
-                                ),
-                        )
-                        .child(
-                            Button::new("day-tasks")
-                                .ghost()
-                                .small()
-                                .label("Tasks")
-                                .on_click(
-                                    cx.listener(|view, _, window, cx| view.open_tasks(window, cx)),
-                                ),
-                        )
-                        .child(
-                            Button::new("close-day-plan-sheet")
-                                .ghost()
-                                .small()
-                                .icon(IconName::Close)
-                                .tooltip("Close day plan (Escape)")
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.close_day_plan(window, cx);
-                                })),
-                        ),
-                )
+                .child(render_day_plan_header(view, cx))
+                .when(view.is_bulk_selecting(), |sheet| {
+                    sheet.child(
+                        div()
+                            .id("day-selection-controls")
+                            .px_4()
+                            .py_2()
+                            .child(super::bulk_delete::render_bulk_selection_actions(view, cx)),
+                    )
+                })
                 .child(super::tasks::render_inbox(view, cx))
                 .child(
                     div()
@@ -209,6 +191,68 @@ fn render_day_plan_sheet(
                 .focus_trap("day-plan-sheet-focus", &focus),
         )
         .into_any_element()
+}
+
+fn render_day_plan_header(view: &CadenceView, cx: &Context<'_, CadenceView>) -> Div {
+    let title = view
+        .state
+        .selected_date()
+        .strftime("%A, %B %-d")
+        .to_string();
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .h(px(48.0))
+        .flex_shrink_0()
+        .px_4()
+        .border_b_1()
+        .border_color(cx.theme().border.opacity(0.72))
+        .child(
+            div()
+                .v_flex()
+                .gap_0()
+                .child(div().text_sm().font_semibold().child("Day plan"))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(title),
+                ),
+        )
+        .when(!view.is_bulk_selecting(), |header| {
+            header.child(
+                Button::new("day-select-events")
+                    .debug_selector(|| "day-select-events".into())
+                    .ghost()
+                    .small()
+                    .label("Select events")
+                    .disabled(
+                        !view.is_interactive()
+                            || view.bulk_selectable_count_for_active_surface() == 0,
+                    )
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.begin_event_selection(cx);
+                    })),
+            )
+        })
+        .child(
+            Button::new("day-tasks")
+                .ghost()
+                .small()
+                .label("Tasks")
+                .on_click(cx.listener(|view, _, window, cx| view.open_tasks(window, cx))),
+        )
+        .child(
+            Button::new("close-day-plan-sheet")
+                .ghost()
+                .small()
+                .icon(IconName::Close)
+                .tooltip("Close day plan (Escape)")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.close_day_plan(window, cx);
+                })),
+        )
 }
 
 fn render_content(

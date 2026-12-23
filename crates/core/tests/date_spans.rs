@@ -1,9 +1,9 @@
 use cadence_core::{
     domain::EventId,
-    planning::DateSpan,
+    planning::{DateSpan, availability::DayHours},
     store::{BACKUP_FORMAT_VERSION, SqliteRepository, TimetableRepository, ValidatedBackup},
 };
-use jiff::civil::date;
+use jiff::civil::{Weekday, date, time};
 use serde_json::json;
 
 #[test]
@@ -22,6 +22,17 @@ fn date_spans_survive_reopening_and_bad_replacements_are_atomic() {
     };
     assert!(span.contains(date(2028, 2, 29)));
     assert!(!span.contains(date(2028, 3, 1)));
+    data.planning.free_spans.insert(span.id);
+    data.planning
+        .working_hours
+        .set(Weekday::Monday, DayHours::Off);
+    data.planning.working_hours.set(
+        Weekday::Tuesday,
+        DayHours::Custom {
+            start: time(10, 0, 0, 0),
+            end: time(16, 0, 0, 0),
+        },
+    );
     data.planning.spans.push(span.clone());
     store.replace_snapshot(&data).unwrap();
     drop(store);
@@ -32,6 +43,18 @@ fn date_spans_survive_reopening_and_bad_replacements_are_atomic() {
     invalid.planning.spans[0].end = span.start;
     assert!(store.replace_snapshot(&invalid).is_err());
     invalid.planning.spans = vec![span.clone(), span];
+    assert!(store.replace_snapshot(&invalid).is_err());
+    let mut invalid = data.clone();
+    invalid.planning.spans.clear();
+    assert!(store.replace_snapshot(&invalid).is_err());
+    let mut invalid = data.clone();
+    invalid.planning.working_hours.set(
+        Weekday::Tuesday,
+        DayHours::Custom {
+            start: time(16, 0, 0, 0),
+            end: time(10, 0, 0, 0),
+        },
+    );
     assert!(store.replace_snapshot(&invalid).is_err());
     assert_eq!(store.snapshot().unwrap(), data);
 }

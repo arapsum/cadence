@@ -40,6 +40,14 @@ fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, app| window.draw(app).clear(app));
 }
 
+fn settle_sheet(cx: &mut VisualTestContext) {
+    draw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.run_until_parked();
+    draw(cx);
+}
+
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx
         .debug_bounds(selector)
@@ -534,4 +542,133 @@ fn gantt_saves_the_visible_plan_without_changing_task_links(cx: &mut TestAppCont
         assert_eq!(board.dependencies, [link]);
         assert!(view.repository.event(task).unwrap().is_some());
     });
+}
+
+#[gpui_kit::test]
+fn a_template_starts_a_new_event_on_the_selected_day_and_removal_can_be_undone(
+    cx: &mut TestAppContext,
+) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 1040., 750.);
+    let original = calendar.read_with(&cx, |view, _| {
+        view.visible_surface_events(view.state.view_mode())[0].clone()
+    });
+    calendar.update_in(&mut cx, |view, window, cx| {
+        view.inspect_event(original.id(), original.date(), window, cx);
+    });
+    draw(&mut cx);
+    cx.update(|window, app| {
+        window.click("save-as-template", app);
+        window.render_frame(app);
+        window.click("template-save", app);
+    });
+    cx.update(gpui_kit::component::WindowExt::close_all_dialogs);
+    let target = date(2027, 2, 1);
+    calendar.update_in(&mut cx, |view, window, cx| {
+        assert_eq!(view.repository.planning().templates.len(), 1);
+        view.go_to_date(target, cx);
+        view.open_templates(window, cx);
+    });
+    settle_sheet(&mut cx);
+    cx.update(|window, app| window.click(("template-use", 0_usize), app));
+    draw(&mut cx);
+    assert!(cx.debug_bounds("event-editor-form").is_some());
+    cx.update(|window, app| window.click("event-save", app));
+    calendar.update_in(&mut cx, |view, window, cx| {
+        let saved = view
+            .repository
+            .events(DateRange::day(target).unwrap())
+            .unwrap();
+        assert_eq!(saved.len(), 1);
+        let mut expected = original.draft();
+        expected.date = target;
+        assert_eq!(saved[0].draft(), expected);
+        view.open_templates(window, cx);
+    });
+    settle_sheet(&mut cx);
+    cx.update(|window, app| window.click(("template-remove", 0_usize), app));
+    calendar.update_in(&mut cx, |view, window, cx| {
+        assert_eq!(view.repository.planning().templates, []);
+        view.undo(window, cx);
+        assert_eq!(view.repository.planning().templates.len(), 1);
+    });
+}
+
+#[gpui_kit::test]
+fn weekly_report_drills_into_days_and_browses_weeks_independently(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 640., 480.);
+    calendar.update_in(&mut cx, CadenceView::open_weekly_report);
+    settle_sheet(&mut cx);
+    assert!(cx.debug_bounds("weekly-report-2026-12-20").is_some());
+    assert!(cx.debug_bounds("report-day-6").unwrap().right() <= px(640.));
+    click(&mut cx, "report-day-1");
+    assert!(cx.debug_bounds("report-entire-week").is_some());
+    click(&mut cx, "report-entire-week");
+    assert!(cx.debug_bounds("report-entire-week").is_none());
+    cx.update(|window, app| window.click("report-next", app));
+    draw(&mut cx);
+    assert!(cx.debug_bounds("weekly-report-2026-12-27").is_some());
+    cx.update(|window, app| window.click("report-previous", app));
+    draw(&mut cx);
+    assert!(cx.debug_bounds("weekly-report-2026-12-20").is_some());
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.state.selected_date(), date(2026, 12, 20));
+    });
+}
+
+#[gpui_kit::test]
+fn weekly_budgets_reject_invalid_minutes_and_update_the_open_report(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 1000., 830.);
+    calendar.update_in(&mut cx, CadenceView::open_weekly_report);
+    settle_sheet(&mut cx);
+    cx.update(|window, app| {
+        window.click("report-budgets", app);
+        window.render_frame(app);
+        window.click(("weekly-allowance", 0_usize), app);
+        window.input("2:61", app);
+        window.click("budgets-save", app);
+    });
+    draw(&mut cx);
+    assert!(cx.debug_bounds("budget-error").is_some());
+    cx.update(|window, app| window.click(("weekly-allowance", 0_usize), app));
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("2:30");
+    draw(&mut cx);
+    cx.update(|window, app| window.click("budgets-save", app));
+    settle_sheet(&mut cx);
+    assert!(cx.debug_bounds("report-budget").is_some());
+    calendar.update_in(&mut cx, |view, window, cx| {
+        let budgets = &view.repository.planning().weekly_budgets;
+        assert_eq!(budgets.values().copied().collect::<Vec<_>>(), [150]);
+        view.undo(window, cx);
+    });
+    settle_sheet(&mut cx);
+    assert!(cx.debug_bounds("report-budget").is_none());
+}
+
+#[gpui_kit::test]
+fn csv_export_uses_the_report_week_and_supports_cancel(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 900., 770.);
+    calendar.update_in(&mut cx, CadenceView::open_weekly_report);
+    settle_sheet(&mut cx);
+    cx.update(|window, app| window.click("report-export", app));
+    assert!(cx.did_prompt_for_new_path());
+    cx.simulate_new_path_selection(|_| None);
+    cx.run_until_parked();
+    draw(&mut cx);
+    cx.update(|window, app| window.click("report-next", app));
+    draw(&mut cx);
+    cx.update(|window, app| window.click("report-export", app));
+    assert!(cx.did_prompt_for_new_path());
+    let path = std::env::temp_dir().join(format!("cadence-week-{}", uuid::Uuid::now_v7()));
+    let csv = path.with_extension("csv");
+    cx.simulate_new_path_selection(|_| Some(path));
+    cx.run_until_parked();
+    let result = std::fs::read_to_string(&csv).unwrap();
+    std::fs::remove_file(csv).unwrap();
+    assert!(result.starts_with("Category,2026-12-27,2026-12-28,"));
+    assert!(result.contains(",2027-01-02,Total minutes,"));
 }

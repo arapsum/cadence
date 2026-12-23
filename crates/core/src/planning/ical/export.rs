@@ -1,9 +1,4 @@
-use std::{
-    collections::HashMap,
-    fs::{self, OpenOptions},
-    io::Write,
-    path::Path,
-};
+use std::{collections::HashMap, path::Path};
 
 use jiff::{
     Timestamp,
@@ -13,6 +8,7 @@ use jiff::{
 
 use crate::{
     domain::{CategoryId, EventDraft, EventId, RecurrenceExceptionKind, RecurrenceRule},
+    planning::DateSpan,
     store::PersistenceSnapshot,
 };
 
@@ -54,13 +50,11 @@ pub fn export_calendar(
     }
     for span in &snapshot.planning.spans {
         calendar.begin_event(&uid(span.id, false), timestamp)?;
-        calendar.line(&format!("DTSTART;VALUE=DATE:{}", date(span.start)?));
-        calendar.line(&format!("DTEND;VALUE=DATE:{}", date(span.end)?));
-        calendar.descriptive(
-            &span.title,
-            span.notes.as_deref(),
+        calendar.all_day_event(
+            span,
             categories.get(&span.category_id).copied(),
-        );
+            snapshot.planning.free_spans.contains(&span.id),
+        )?;
         calendar.line("END:VEVENT");
     }
     for series in &snapshot.recurrence_series {
@@ -136,26 +130,7 @@ pub fn export_to_path(
     timestamp: Timestamp,
 ) -> Result<(), String> {
     let contents = export_calendar(snapshot, timestamp)?;
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::AlreadyExists {
-                "That file already exists. Choose a new name to export your calendar.".to_owned()
-            } else {
-                error.to_string()
-            }
-        })?;
-    let result = file
-        .write_all(contents.as_bytes())
-        .and_then(|()| file.sync_all());
-    if let Err(error) = result {
-        drop(file);
-        let _ = fs::remove_file(path);
-        return Err(error.to_string());
-    }
-    Ok(())
+    crate::planning::write_new_export(path, contents.as_bytes())
 }
 
 fn first_matching_date(mut date: Date, rule: RecurrenceRule) -> Option<Date> {
@@ -238,6 +213,23 @@ impl Writer {
             draft.notes.as_deref(),
             categories.get(&draft.category_id).copied(),
         );
+        Ok(())
+    }
+
+    fn all_day_event(
+        &mut self,
+        span: &DateSpan,
+        category: Option<&str>,
+        free: bool,
+    ) -> Result<(), String> {
+        self.line(&format!("DTSTART;VALUE=DATE:{}", date(span.start)?));
+        self.line(&format!("DTEND;VALUE=DATE:{}", date(span.end)?));
+        self.line(if free {
+            "TRANSP:TRANSPARENT"
+        } else {
+            "TRANSP:OPAQUE"
+        });
+        self.descriptive(&span.title, span.notes.as_deref(), category);
         Ok(())
     }
 

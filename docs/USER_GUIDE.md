@@ -101,7 +101,9 @@ and hidden categories still apply, so check both if an event is missing.
 - Choose **Select events** from the overflow menu, or hold Cmd/Ctrl while
   clicking an event card, to enter bulk-selection mode. Click event cards, or
   focus a card and press Enter/Space, to select them.
-  Use **Select all**, **Delete selected**, or Escape to finish the operation.
+  **Select all** includes every visible timed event. Use **Edit** to
+  change the selection’s category or copy its schedule. The **Delete**
+  button shows how many events you will remove. Press Escape to cancel.
 
 An event can be moved by dragging its body and resized from its start or end.
 Adjacent events are allowed, but overlapping events are rejected before they are
@@ -109,40 +111,93 @@ saved.
 
 The sidebar shows what is happening now and what comes next.
 
+### Save a template
+
+Inspect a timed event and choose **Save as template…**. Give it a unique
+name and choose **Save template**. The name helps you find the template
+without changing the event title.
+
+Select a date and choose **Plan → Event templates… → Use**. Review the
+title, times, category, notes and reminder in the editor before saving. Each
+use starts as a single event. Even if you saved a recurring occurrence, its
+series and task links stay with the original. **Remove** deletes a template
+and leaves events you made with it in place.
+
+![Saved templates ready to use on the selected Monday](screenshots/event-templates.png)
+
+### Change or copy several events
+
+Select timed events in Week or Day, then choose an action under **Edit**.
+
+- **Change category…** assigns one category to the selection. Pick the
+  category and choose **Apply category**. Only the selected dates of a
+  recurring event change.
+- **Copy schedule…** makes a new set of individual events. Set **New first
+  date** to the date for the earliest block, then choose **Copy schedule**.
+  For example, copying a Monday and Wednesday to start on Tuesday creates
+  a Tuesday and Thursday. Times, categories, notes and reminders carry over.
+  Recurrence rules and task links stay with the originals.
+
+If a copy would overlap another event, the whole selection stays unchanged.
+Choose a different date and try again. One Undo reverses a successful batch.
+
 ## Plan across dates
 
 ### All-day and multi-day events
 
 Choose **Plan → New all-day event…**. Set **First day** and **Last day**
 to the same date for one day. For a retreat from Monday through Wednesday,
-choose Wednesday as the last day. Add a category and optional notes, then
-select **Save**.
+choose Wednesday as the last day. Add a category and optional notes.
+
+Under **Availability**, leave **Busy** selected to block suggestions on
+those dates. Choose **Free** for information such as a birthday or exhibition
+that should leave the day available. Select **Save**. Both choices allow
+you to add timed events manually. All-day availability travels with an
+iCalendar import or export.
 
 Look above the time grid in Week or Day, or follow the bar across Month.
-Click the bar to edit it or choose **Delete** and confirm. Timed events
-can coexist with an all-day event. The free-time finder treats the covered
-dates as busy.
+Click the bar to edit it or choose **Delete** and confirm.
 
-### Task inbox and milestones
+### Task inbox
 
-1. Choose **Plan → Task inbox** or **Tasks**. Select **New task** and enter
-   a title and category. An empty duration defaults to 60 minutes.
-2. Drag an unscheduled task to an open slot in Week or Day. The preview
-   snaps to the grid and flags overlaps. You can also choose **Schedule**
-   and enter a date and a 24-hour start time such as `09:30`. The whole
-   task must fit before midnight.
-3. Choose **Open** to inspect a scheduled task. Undo immediately after
-   scheduling to return the task to its unscheduled state. The inbox lists
-   unscheduled items first. If a filter hides work, choose **Show all**.
-4. To mark a deadline, choose **Milestone** and set its date. Milestones
-   appear on Gantt and in Agenda and leave the day free.
-5. On a task or milestone, choose **Links**. Select the tasks that must
-   finish first and choose **Save links**. Cadence rejects circular links.
-   Gantt draws connections between visible items and flags tasks that start
-   too early. Links involving a milestone compare dates. You decide which
-   dates to move.
+Choose **Plan → Task inbox** or **Tasks** on wider windows. Choose **New
+task** and enter a title and category. A blank duration defaults to 60
+minutes. Use **Details** to update an existing task.
 
-![Task inbox and all-day events above Week](screenshots/task-inbox.png)
+- Set **Priority** from **P1 Urgent** to **P4 Normal** (the default).
+  **Active** shows higher priorities first. Within a priority, tasks you
+  can schedule come first.
+- Set **Deadline** to the day the work is due. An unfinished task becomes
+  overdue the next day. Moving its calendar block leaves its deadline
+  unchanged. Use × beside the date to clear it.
+- On **Checklist**, type a step and choose **Add step**. Tick completed
+  steps or remove them with ×. Choose **Save** to update the progress count
+  in the inbox. Finishing the last step leaves the task open until you
+  check the task itself.
+
+![Active tasks with priorities, deadlines and checklist progress above Week](screenshots/task-inbox.png)
+
+Drag a task onto Week or Day. The preview snaps to the grid and shows
+overlaps. You can also choose **Schedule** and enter a date and a 24-hour
+start time such as `09:30`. The task must fit before midnight. Undo after
+scheduling to return it to the inbox without a time. To edit a scheduled
+block, choose **… → Open calendar event** on its row.
+
+Check a task to finish it. **Completed** lists the most recently finished
+items first. Uncheck one to reopen it. Completing a task preserves its
+calendar block and dependency links. If filters hide a task, choose **… →
+Show all tasks** in the inbox header. **Apply filters** restores filtering.
+
+### Milestones and dependencies
+
+Use **… → New milestone** in the inbox header to mark an important date
+on Gantt and in Agenda without reserving time. A task’s own deadline can
+be set separately in **Details**.
+
+On a task or milestone, choose **… → Dependencies**. Select the tasks
+that must finish first and choose **Save links**. Cadence rejects circular
+links. Gantt connects visible items and flags tasks that start too early.
+Links involving a milestone compare dates. You decide which dates to move.
 
 ### Free time and buffers
 
@@ -152,9 +207,14 @@ start in a free interval and how long that interval lasts. Select
 **New event** beside a result to fill in the date and times. You can adjust
 them in the editor before saving.
 
-The finder uses the displayed dates, the current time and your configured
-day hours. It checks hidden categories, recurring exceptions and all-day
-events. Try a shorter length or a smaller buffer to see more options.
+The finder checks the displayed dates, the current time, recurring
+exceptions and busy events in every category, including hidden ones.
+Try a shorter length or a smaller buffer to see more options.
+
+Choose **Working hours** to set your availability for each weekday.
+**Calendar hours** uses the start and end from Settings. **Custom hours**
+lets you set a different interval. **Day off** skips that weekday. Choose
+**Save hours** to refresh the results. Your events stay in place.
 
 **Save buffer as default** keeps your preferred break and enables a warning
 when the event editor finds a shorter gap. You can still save adjacent
@@ -162,6 +222,33 @@ events. Saving a buffer leaves existing events in place. To disable warnings,
 select **Off** and save the default again.
 
 ![Free-time finder with length and buffer options](screenshots/free-time.png)
+
+## Review weekly time and budgets
+
+Open **Plan → Weekly report…**. The report starts with the week containing
+the selected date, using your preferred first weekday. The arrows and
+**This week** change the report without moving the calendar. Select a day
+in the chart for that day’s breakdown. Choose **Whole week** to return.
+
+The report measures scheduled time. It includes timed events across all
+categories, even when hidden or filtered. Moved occurrences count on their
+new dates and cancellations drop out. Completed tasks still count if they
+have calendar blocks. All-day events, milestones and unscheduled work add
+no minutes.
+
+![A week with 29 hours 30 minutes scheduled and Planning one hour over budget](screenshots/weekly-report.png)
+
+From the week breakdown, choose **Set budgets…**. Enter whole hours such as
+`4` or hours and minutes such as `4:30` for each category. The range is
+`0:01` to `168:00`. Leave a field blank to clear that budget. Choose **Save
+budgets**. Each budget repeats every week. You can continue scheduling
+even when the report shows an overrun.
+
+**Export CSV…** saves the full report week, even with a single day selected.
+Choose an unused filename. Each category row includes seven daily values,
+the total, the optional budget and the remaining time, all in minutes.
+Negative remaining time means you exceeded the budget. The file omits
+event titles and notes.
 
 ## Recurring events
 
@@ -206,8 +293,9 @@ routines include daily, weekdays and weekly schedules. Overnight timed
 events, recurring all-day events, unsupported time zones and other recurrence
 patterns may be flagged in the preview. Those rows stay out of the import.
 
-Use **Export backup** for the full plan, including unscheduled work,
-milestones, links, baselines, saved filters, buffers and preferences.
+Use **Export backup** for the full plan, including task details and completion,
+milestones, links, baselines, templates, working hours, weekly budgets,
+saved filters, buffers and preferences.
 
 ## Organize and recover
 

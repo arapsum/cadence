@@ -149,6 +149,7 @@ fn roundtrip_preserves_local_dates_folds_unicode_and_encodes_portable_times() {
     let output = export_calendar(&merged, Timestamp::UNIX_EPOCH).unwrap();
     assert!(output.contains("DTSTART:20261221T223000Z\r\n"));
     assert!(output.contains("DTEND;VALUE=DATE:20261224\r\n"));
+    assert!(output.contains("TRANSP:OPAQUE\r\n"));
     assert!(output.contains("UID:all-day@example\r\n"));
     assert!(output.split("\r\n").all(|line| line.len() <= 75));
     assert!(output.contains("\r\n "));
@@ -170,6 +171,42 @@ fn roundtrip_preserves_local_dates_folds_unicode_and_encodes_portable_times() {
             .map(|item| item.draft().start_time)
             .collect::<Vec<_>>(),
         vec![time(1, 30, 0, 0), time(17, 15, 0, 0)]
+    );
+}
+
+#[test]
+fn transparent_all_day_events_round_trip_as_free() {
+    let timezone = "Etc/UTC";
+    let contents = calendar(&event(
+        "free-span@example",
+        "SUMMARY:Anniversary\r\nDTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261226\r\nTRANSP:transparent\r\n",
+    ));
+    let source = snapshot(timezone);
+    let parsed = read(&contents, timezone);
+    assert!(
+        parsed.entries()[0]
+            .schedule_label()
+            .unwrap()
+            .contains("Free")
+    );
+    let merged = review_import(&parsed, &source, &all(&parsed), Timestamp::UNIX_EPOCH)
+        .unwrap()
+        .into_snapshot();
+    assert_eq!(
+        merged.planning.free_spans,
+        BTreeSet::from([merged.planning.spans[0].id])
+    );
+    InMemoryRepository::from_snapshot(&merged).unwrap();
+
+    let output = export_calendar(&merged, Timestamp::UNIX_EPOCH).unwrap();
+    assert!(output.contains("TRANSP:TRANSPARENT\r\n"));
+    let reloaded = read(&output, timezone);
+    let restored = review_import(&reloaded, &source, &all(&reloaded), Timestamp::UNIX_EPOCH)
+        .unwrap()
+        .into_snapshot();
+    assert_eq!(
+        restored.planning.free_spans,
+        BTreeSet::from([restored.planning.spans[0].id])
     );
 }
 

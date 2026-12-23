@@ -32,6 +32,8 @@ cadence_actions!(
     Redo,
     SelectAllEvents,
     DeleteSelectedEvents,
+    ChangeSelectedCategory,
+    CopySelectedSchedule,
     CancelManipulation,
     SlideWeekBackward,
     SlideWeekForward,

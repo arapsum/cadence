@@ -23,7 +23,7 @@ struct CalendarEvent {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Schedule {
     Timed { date: Date, start: Time, end: Time },
-    AllDay { start: Date, end: Date },
+    AllDay { start: Date, end: Date, free: bool },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

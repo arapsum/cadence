@@ -1,5 +1,5 @@
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
     select::{Select, SelectItem},
@@ -106,7 +106,7 @@ pub(super) fn render_titlebar_actions(
     cx: &Context<'_, CadenceView>,
 ) -> gpui_kit::AnyElement {
     if view.is_bulk_selecting() {
-        return render_bulk_selection_actions(view, cx);
+        return super::bulk_delete::render_bulk_selection_actions(view, cx);
     }
     let width = window.viewport_size().width.as_f32();
     let show_filter = width >= 960.0;
@@ -171,60 +171,6 @@ pub(super) fn render_titlebar_actions(
         .into_any_element()
 }
 
-fn render_bulk_selection_actions(
-    view: &CadenceView,
-    cx: &Context<'_, CadenceView>,
-) -> gpui_kit::AnyElement {
-    let selected_count = view.bulk_selection_count();
-    let all_selected = view.bulk_all_selected();
-    let selectable_count = view.bulk_selectable_count();
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .text_sm()
-                .font_medium()
-                .text_color(cx.theme().foreground)
-                .child(format!("{selected_count} selected")),
-        )
-        .child(
-            Button::new("bulk-select-all")
-                .outline()
-                .small()
-                .label(if all_selected {
-                    "Clear all"
-                } else {
-                    "Select all"
-                })
-                .disabled(selectable_count == 0)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.select_all_visible_events(cx);
-                })),
-        )
-        .child(
-            Button::new("bulk-delete-selected")
-                .danger()
-                .small()
-                .label(format!("Delete {selected_count}"))
-                .disabled(selected_count == 0)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.confirm_delete_selected(window, cx);
-                })),
-        )
-        .child(
-            Button::new("bulk-cancel")
-                .ghost()
-                .small()
-                .label("Cancel")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.cancel_event_selection(cx);
-                })),
-        )
-        .into_any_element()
-}
-
 fn planning_menu(interactive: bool, cx: &Context<'_, CadenceView>) -> impl IntoElement {
     let owner = cx.entity().downgrade();
     Button::new("planning-menu")
@@ -234,16 +180,25 @@ fn planning_menu(interactive: bool, cx: &Context<'_, CadenceView>) -> impl IntoE
         .disabled(!interactive)
         .label("Plan")
         .icon(IconName::ChevronDown)
-        .tooltip("Free time, saved filters, tasks and all-day events")
+        .tooltip("Tasks, templates, availability, filters and weekly reports")
         .dropdown_menu(move |menu, _, _| {
             let filters_owner = owner.clone();
             let tasks_owner = owner.clone();
             let span_owner = owner.clone();
+            let templates = owner.clone();
+            let report = owner.clone();
             let finder = owner.clone();
             menu.item(
                 PopupMenuItem::new("Find free time…").on_click(move |_, window, app| {
                     finder
                         .update(app, |view, cx| view.open_finder(window, cx))
+                        .ok();
+                }),
+            )
+            .item(
+                PopupMenuItem::new("Event templates…").on_click(move |_, window, app| {
+                    templates
+                        .update(app, |view, cx| view.open_templates(window, cx))
                         .ok();
                 }),
             )
@@ -264,6 +219,13 @@ fn planning_menu(interactive: bool, cx: &Context<'_, CadenceView>) -> impl IntoE
                             .update(app, |view, cx| view.open_tasks(window, cx))
                             .ok();
                     }),
+            )
+            .item(
+                PopupMenuItem::new("Weekly report…").on_click(move |_, window, app| {
+                    report
+                        .update(app, |view, cx| view.open_weekly_report(window, cx))
+                        .ok();
+                }),
             )
             .item(
                 PopupMenuItem::new("New all-day event…")

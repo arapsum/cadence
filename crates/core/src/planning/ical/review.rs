@@ -135,11 +135,12 @@ fn duplicate_content(
     routine: Option<&Routine>,
 ) -> bool {
     match (event.schedule, routine) {
-        (Schedule::AllDay { start, end }, _) => snapshot
-            .planning
-            .spans
-            .iter()
-            .any(|span| span.start == start && span.end == end && span.title == event.title),
+        (Schedule::AllDay { start, end, free }, _) => snapshot.planning.spans.iter().any(|span| {
+            span.start == start
+                && span.end == end
+                && span.title == event.title
+                && snapshot.planning.free_spans.contains(&span.id) == free
+        }),
         (Schedule::Timed { date, start, end }, None) => snapshot.events.iter().any(|item| {
             item.date() == date
                 && item.start_time() == start
@@ -162,7 +163,7 @@ fn duplicate_content(
 
 enum Candidate {
     Event(Event),
-    Span(DateSpan),
+    Span { span: DateSpan, free: bool },
     Routine(RecurrenceSeries, Vec<RecurrenceException>),
 }
 
@@ -180,8 +181,11 @@ impl PreparedItem {
                 snapshot.events.push(event);
                 id
             }
-            Candidate::Span(span) => {
+            Candidate::Span { span, free } => {
                 let id = span.id;
+                if free {
+                    snapshot.planning.free_spans.insert(id);
+                }
                 snapshot.planning.spans.push(span);
                 id
             }
@@ -204,14 +208,17 @@ fn prepare_item(
     let mut categories = Vec::new();
     let category = category_for(event, &snapshot.categories, &mut categories)?;
     let candidate = match event.schedule {
-        Schedule::AllDay { start, end } => Candidate::Span(DateSpan {
-            id: EventId::new(),
-            title: event.title.clone(),
-            start,
-            end,
-            category_id: category,
-            notes: event.notes.clone(),
-        }),
+        Schedule::AllDay { start, end, free } => Candidate::Span {
+            span: DateSpan {
+                id: EventId::new(),
+                title: event.title.clone(),
+                start,
+                end,
+                category_id: category,
+                notes: event.notes.clone(),
+            },
+            free,
+        },
         Schedule::Timed { .. } => {
             let draft = event_draft(event, category)?;
             if let Some(routine) = routine {

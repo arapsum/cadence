@@ -1,200 +1,22 @@
 use std::collections::BTreeSet;
 
-use cadence_core::planning::tasks::{PlanningTask, TaskDependency, TaskKind};
+use cadence_core::planning::tasks::TaskDependency;
 use gpui_kit::component::{
-    ActiveTheme as _, IndexPath, Selectable as _, Sizable as _, StyledExt as _, WindowExt as _,
+    ActiveTheme as _, Selectable as _, Sizable as _, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
     date_picker::{DatePicker, DatePickerState},
     dialog::{DialogAction, DialogClose, DialogFooter},
     input::{Input, InputState},
     scroll::ScrollableElement as _,
-    select::{Select, SelectState},
 };
-use gpui_kit::{AnyElement, Context, Entity, IntoElement, Render, Window, div, prelude::*, px};
+use gpui_kit::{Context, Entity, IntoElement, Render, Window, div, prelude::*, px};
 use jiff::civil::{Date, Time};
 
-use crate::{
-    calendar::CategoryFilter,
-    domain::{EventId, format_time},
-    store::TimetableRepository,
-};
+use crate::domain::{EventId, format_time};
 
-use super::super::{presentation::local_timezone, state::CadenceView, toolbar::FilterOption};
-
-struct TaskFields {
-    title: Entity<InputState>,
-    duration: Entity<InputState>,
-    date: Entity<DatePickerState>,
-    category: Entity<SelectState<Vec<FilterOption>>>,
-    milestone: bool,
-}
-
-impl TaskFields {
-    fn render(&self) -> AnyElement {
-        div()
-            .v_flex()
-            .gap_3()
-            .child(field(
-                "Title",
-                Input::new(&self.title).aria_label("Task title"),
-            ))
-            .child(field("Category", Select::new(&self.category)))
-            .when(self.milestone, |this| {
-                this.child(field(
-                    "Milestone date",
-                    DatePicker::new(&self.date).w_full(),
-                ))
-            })
-            .when(!self.milestone, |this| {
-                this.child(field(
-                    "Duration in minutes",
-                    Input::new(&self.duration).aria_label("Optional duration in minutes"),
-                ))
-            })
-            .into_any_element()
-    }
-
-    fn draft(&self, id: EventId, app: &gpui_kit::App) -> Result<PlanningTask, String> {
-        let title = self.title.read(app).value().trim().to_owned();
-        let category_id = match self.category.read(app).selected_value() {
-            Some(CategoryFilter::Only(category)) => *category,
-            _ => return Err("Choose a category.".to_owned()),
-        };
-        let kind = if self.milestone {
-            let date = self
-                .date
-                .read(app)
-                .date()
-                .start()
-                .ok_or_else(|| "Choose a milestone date.".to_owned())?;
-            TaskKind::Milestone { date }
-        } else {
-            let value = self.duration.read(app).value();
-            let duration_minutes = if value.trim().is_empty() {
-                None
-            } else {
-                Some(
-                    value
-                        .trim()
-                        .parse()
-                        .map_err(|_| "Enter the duration as whole minutes.".to_owned())?,
-                )
-            };
-            TaskKind::Timed { duration_minutes }
-        };
-        Ok(PlanningTask {
-            id,
-            title,
-            category_id,
-            kind,
-        })
-    }
-}
+use super::super::{presentation::local_timezone, state::CadenceView};
 
 impl CadenceView {
-    pub(in crate::app) fn edit_task(
-        &self,
-        id: Option<EventId>,
-        milestone: bool,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if !self.is_calendar_editable() {
-            return;
-        }
-        let prior = id
-            .and_then(|id| self.repository.planning().tasks.task(id))
-            .cloned();
-        let milestone = prior.as_ref().map_or(milestone, |task| {
-            matches!(task.kind, TaskKind::Milestone { .. })
-        });
-        let date = match prior.as_ref().map(|task| task.kind) {
-            Some(TaskKind::Milestone { date }) => date,
-            _ => self.state.selected_date(),
-        };
-        let duration = match prior.as_ref().map(|task| task.kind) {
-            Some(TaskKind::Timed {
-                duration_minutes: Some(minutes),
-            }) => minutes.to_string(),
-            _ => String::new(),
-        };
-        let options = self
-            .repository
-            .categories()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|category| FilterOption {
-                filter: CategoryFilter::Only(category.id()),
-                label: category.name().to_owned().into(),
-                color: Some(category.color_token()),
-            })
-            .collect::<Vec<_>>();
-        let preferred = prior.as_ref().map_or_else(
-            || self.state.category_filter(),
-            |task| CategoryFilter::Only(task.category_id),
-        );
-        let category_index = options
-            .iter()
-            .position(|option| option.filter == preferred)
-            .or_else(|| (!options.is_empty()).then_some(0))
-            .map(IndexPath::new);
-        let title = prior
-            .as_ref()
-            .map_or(String::new(), |task| task.title.clone());
-        let fields = std::rc::Rc::new(TaskFields {
-            title: cx.new(|cx| InputState::new(window, cx).default_value(title)),
-            duration: cx.new(|cx| {
-                InputState::new(window, cx)
-                    .default_value(duration)
-                    .placeholder("Optional · defaults to 60")
-            }),
-            date: date_picker(self, date, window, cx),
-            category: cx.new(|cx| SelectState::new(options, category_index, window, cx)),
-            milestone,
-        });
-        let owner = cx.entity().downgrade();
-        let id_to_save = id.unwrap_or_default();
-        window.open_dialog(cx, move |dialog, _, _| {
-            let fields_content = fields.clone();
-            let fields_save = fields.clone();
-            let owner_save = owner.clone();
-            let owner_remove = owner.clone();
-            dialog
-                .title(match (id.is_some(), milestone) {
-                    (false, false) => "New task",
-                    (false, true) => "New milestone",
-                    (true, false) => "Edit task",
-                    (true, true) => "Edit milestone",
-                })
-                .content(move |content, _, _| content.child(fields_content.render()))
-                .footer(footer("Save").when_some(id, |this, id| {
-                    this.child(delete_task_button(id, owner_remove))
-                }))
-                .on_ok(move |_, window, app| {
-                    let draft = fields_save.draft(id_to_save, app);
-                    owner_save
-                        .update(app, |view, cx| match draft {
-                            Err(error) => {
-                                view.show_error(error, window, cx);
-                                false
-                            }
-                            Ok(task) => view.commit_plan(window, cx, move |repo| {
-                                let items = &mut repo.planning_mut().tasks.items;
-                                if let Some(existing) =
-                                    items.iter_mut().find(|existing| existing.id == task.id)
-                                {
-                                    *existing = task;
-                                } else {
-                                    items.push(task);
-                                }
-                                Ok(())
-                            }),
-                        })
-                        .unwrap_or(false)
-                })
-        });
-    }
-
     pub(in crate::app) fn open_task_schedule(
         &self,
         id: EventId,
@@ -205,7 +27,7 @@ impl CadenceView {
             return;
         };
         let title = format!("Schedule {}", task.title);
-        let date = date_picker(self, self.state.selected_date(), window, cx);
+        let date = date_picker(self, Some(self.state.selected_date()), window, cx);
         let start = cx.new(|cx| {
             InputState::new(window, cx)
                 .default_value(format_time(
@@ -307,30 +129,6 @@ impl CadenceView {
     }
 }
 
-fn delete_task_button(id: EventId, owner: gpui_kit::WeakEntity<CadenceView>) -> Button {
-    Button::new("remove-task")
-        .ghost()
-        .danger()
-        .label("Delete")
-        .on_click(move |_, window, app| {
-            owner
-                .update(app, |view, cx| {
-                    if view.commit_plan(window, cx, move |repo| {
-                        if repo.event(id).map_err(|e| e.to_string())?.is_some() {
-                            return Err(
-                                "Delete the scheduled event before removing its task.".to_owned()
-                            );
-                        }
-                        repo.planning_mut().tasks.remove(id);
-                        Ok(())
-                    }) {
-                        window.close_dialog(cx);
-                    }
-                })
-                .ok();
-        })
-}
-
 struct DependencyFields {
     options: Vec<(EventId, String)>,
     checked: BTreeSet<EventId>,
@@ -377,9 +175,9 @@ impl Render for DependencyFields {
     }
 }
 
-fn date_picker(
+pub(super) fn date_picker(
     view: &CadenceView,
-    date: Date,
+    date: Option<Date>,
     window: &mut Window,
     cx: &mut Context<'_, CadenceView>,
 ) -> Entity<DatePickerState> {
@@ -387,7 +185,9 @@ fn date_picker(
         let mut state = DatePickerState::new(window, cx)
             .first_day_of_week(view.settings.week_starts_on().weekday())
             .time_zone(local_timezone(&view.settings));
-        state.set_date(date, window, cx);
+        if let Some(date) = date {
+            state.set_date(date, window, cx);
+        }
         state
     })
 }
@@ -403,5 +203,12 @@ pub(super) fn field(label: &'static str, child: impl IntoElement) -> impl IntoEl
 pub(super) fn footer(label: &'static str) -> DialogFooter {
     DialogFooter::new()
         .child(DialogClose::new().child(Button::new("task-cancel").outline().label("Cancel")))
-        .child(DialogAction::new().child(Button::new("task-save").primary().label(label)))
+        .child(
+            DialogAction::new().child(
+                Button::new("task-save")
+                    .debug_selector(|| "task-save".into())
+                    .primary()
+                    .label(label),
+            ),
+        )
 }
