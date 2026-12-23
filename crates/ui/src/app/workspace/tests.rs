@@ -265,6 +265,69 @@ fn saved_filter_applies_to_every_workspace_until_cleared(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn agenda_opens_a_span_from_any_visible_day_through_its_last_day(cx: &mut TestAppContext) {
+    use crate::domain::EventId;
+    use cadence_core::planning::DateSpan;
+    let (calendar, mut cx) = fixture(cx, 1100., 820.);
+    calendar.update_in(&mut cx, |view, _, _| {
+        let category_id = view.repository.categories().unwrap()[0].id();
+        view.repository.planning_mut().spans.push(DateSpan {
+            id: EventId::new(),
+            title: "Retreat".into(),
+            start: date(2026, 12, 18),
+            end: date(2026, 12, 23),
+            category_id,
+            notes: Some("On site".into()),
+        });
+    });
+    cx.simulate_keystrokes("ctrl-f");
+    draw(&mut cx);
+    for day in [19, 23] {
+        cx.simulate_keystrokes("ctrl-a");
+        cx.simulate_input(&format!("Retreat 2026-12-{day}"));
+        draw(&mut cx);
+        assert!(cx.debug_bounds("agenda-empty").is_some());
+    }
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("site 2026-12-22");
+    draw(&mut cx);
+    assert!(cx.debug_bounds("agenda-event").is_some());
+    cx.simulate_keystrokes("enter");
+    draw(&mut cx);
+    assert!(cx.debug_bounds("all-day-event-form").is_some());
+}
+
+#[gpui_kit::test]
+fn agenda_search_opens_the_milestone_editor(cx: &mut TestAppContext) {
+    use crate::domain::EventId;
+    use cadence_core::planning::tasks::{PlanningTask, TaskKind};
+    let (calendar, mut cx) = fixture(cx, 1100., 820.);
+    calendar.update_in(&mut cx, |view, _, _| {
+        let category_id = view.repository.categories().unwrap()[0].id();
+        view.repository
+            .planning_mut()
+            .tasks
+            .items
+            .push(PlanningTask {
+                id: EventId::new(),
+                title: "Release".into(),
+                category_id,
+                kind: TaskKind::Milestone {
+                    date: date(2026, 12, 23),
+                },
+            });
+    });
+    cx.simulate_keystrokes("ctrl-f");
+    draw(&mut cx);
+    cx.simulate_input("milestone release wednesday");
+    draw(&mut cx);
+    assert!(cx.debug_bounds("agenda-event").is_some());
+    cx.simulate_keystrokes("enter");
+    draw(&mut cx);
+    assert!(cx.update(gpui_kit::component::WindowExt::has_active_dialog));
+}
+
+#[gpui_kit::test]
 fn finder_saves_a_buffer_and_books_the_requested_duration(cx: &mut TestAppContext) {
     use gpui_kit::test::TestWindowExt as _;
     let (calendar, mut cx) = fixture(cx, 1100., 820.);

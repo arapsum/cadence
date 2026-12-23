@@ -1,3 +1,7 @@
+use cadence_core::planning::{
+    DateSpan,
+    tasks::{PlanningTask, TaskKind},
+};
 use gpui_kit::{Context, Window};
 use jiff::{Span, Timestamp, civil::Date};
 
@@ -23,6 +27,35 @@ impl CadenceView {
         notes: Option<&str>,
     ) -> bool {
         self.matches_category(id) && self.repository.planning().filters.matches(id, title, notes)
+    }
+
+    pub(in crate::app) fn visible_spans(
+        &self,
+        range: DateRange,
+    ) -> impl Iterator<Item = &DateSpan> {
+        self.repository.planning().spans.iter().filter(move |span| {
+            span.start < range.end()
+                && range.start() < span.end
+                && self.matches_record(span.category_id, &span.title, span.notes.as_deref())
+        })
+    }
+
+    pub(in crate::app) fn visible_milestones(
+        &self,
+        range: DateRange,
+    ) -> impl Iterator<Item = (&PlanningTask, Date)> {
+        self.repository
+            .planning()
+            .tasks
+            .items
+            .iter()
+            .filter_map(move |task| {
+                let TaskKind::Milestone { date } = task.kind else {
+                    return None;
+                };
+                (range.contains(date) && self.matches_record(task.category_id, &task.title, None))
+                    .then_some((task, date))
+            })
     }
 
     pub(in crate::app) fn matches_category(&self, id: CategoryId) -> bool {

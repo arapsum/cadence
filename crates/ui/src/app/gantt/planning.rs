@@ -23,42 +23,27 @@ pub(super) fn schedule_entries(view: &CadenceView, range: DateRange) -> Vec<Base
     let Some(snapshot) = view.planning_surface() else {
         return Vec::new();
     };
-    let plan = view.repository.planning();
     let events = snapshot
         .events
         .iter()
         .filter(|event| range.contains(event.date()))
         .map(event_entry);
-    let spans = plan
-        .spans
-        .iter()
-        .filter(|span| {
-            span.start < range.end()
-                && range.start() < span.end
-                && view.matches_record(span.category_id, &span.title, span.notes.as_deref())
-        })
-        .map(|span| BaselineEntry {
-            id: ScheduleItemId::Span(span.id),
-            title: span.title.clone(),
-            category_id: span.category_id,
-            start: span.start.to_datetime(Time::MIN),
-            end: span.end.to_datetime(Time::MIN),
-        });
-    let milestones = plan.tasks.items.iter().filter_map(|task| {
-        let TaskKind::Milestone { date } = task.kind else {
-            return None;
-        };
-        if !range.contains(date) || !view.matches_record(task.category_id, &task.title, None) {
-            return None;
-        }
+    let spans = view.visible_spans(range).map(|span| BaselineEntry {
+        id: ScheduleItemId::Span(span.id),
+        title: span.title.clone(),
+        category_id: span.category_id,
+        start: span.start.to_datetime(Time::MIN),
+        end: span.end.to_datetime(Time::MIN),
+    });
+    let milestones = view.visible_milestones(range).map(|(task, date)| {
         let point = date.to_datetime(Time::constant(12, 0, 0, 0));
-        Some(BaselineEntry {
+        BaselineEntry {
             id: ScheduleItemId::Milestone(task.id),
             title: task.title.clone(),
             category_id: task.category_id,
             start: point,
             end: point,
-        })
+        }
     });
     events.chain(spans).chain(milestones).collect()
 }

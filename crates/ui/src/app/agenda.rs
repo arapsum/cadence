@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use cadence_core::planning::tasks::ScheduleItemId;
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Placement, StyledExt as _, WindowExt as _,
     input::{Input, InputEvent, InputState},
@@ -8,14 +9,14 @@ use gpui_kit::{
     App, Context, Entity, IntoElement, Render, Role, Subscription, WeakEntity, Window, div,
     prelude::*, px,
 };
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
 
 use crate::domain::{
-    Category, CategoryColor, CategoryId, ClockFormat, EventOccurrence, OccurrenceId, format_time,
+    Category, CategoryColor, CategoryId, ClockFormat, DateRange, EventOccurrence, format_time,
     minutes_since_midnight,
 };
 
-use super::{state::CadenceView, style::category_dot};
+use super::{presentation::dates_in_range, state::CadenceView, style::category_dot};
 
 struct Agenda {
     owner: WeakEntity<CadenceView>,
@@ -27,8 +28,9 @@ struct Agenda {
 }
 
 struct Entry {
-    id: OccurrenceId,
+    id: ScheduleItemId,
     date: Date,
+    start: Option<Time>,
     category: CategoryId,
     color: CategoryColor,
     title: String,
@@ -55,8 +57,9 @@ impl Entry {
         )
         .to_lowercase();
         Self {
-            id: event.id(),
+            id: ScheduleItemId::Occurrence(event.id()),
             date,
+            start: Some(event.start_time()),
             category: category.id(),
             color: category.color_token(),
             title: event.title().to_owned(),
@@ -69,6 +72,39 @@ impl Entry {
         }
     }
 
+    fn date_only(
+        id: ScheduleItemId,
+        title: &str,
+        notes: Option<&str>,
+        category: &Category,
+        details: String,
+        dates: &[Date],
+    ) -> Option<Self> {
+        let date = *dates.first()?;
+        let date_terms = dates
+            .iter()
+            .map(|day| day.strftime("%F %A %B %-d %Y").to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let searchable = format!(
+            "{title} {} {} {date_terms} {details}",
+            notes.unwrap_or_default(),
+            category.name(),
+        )
+        .to_lowercase();
+        Some(Self {
+            id,
+            date,
+            start: None,
+            category: category.id(),
+            color: category.color_token(),
+            title: title.to_owned(),
+            details,
+            minutes: 0,
+            searchable,
+        })
+    }
+
     fn matches(&self, query: &str) -> bool {
         query
             .split_whitespace()
@@ -77,6 +113,57 @@ impl Entry {
 }
 
 impl CadenceView {
+    fn agenda_entries(&self, range: DateRange, categories: &[Category]) -> Vec<Entry> {
+        let category = |id| categories.iter().find(|category| category.id() == id);
+        let mut entries: Vec<_> = self
+            .visible_surface_events(self.state.view_mode())
+            .iter()
+            .filter_map(|event| {
+                Some(Entry::new(
+                    event,
+                    category(event.category_id())?,
+                    self.settings.clock_format(),
+                ))
+            })
+            .collect();
+        // Limit the date index to the current view even when a span covers years.
+        let dates = dates_in_range(range);
+        entries.extend(self.visible_spans(range).filter_map(|span| {
+            let start = dates.partition_point(|date| *date < span.start);
+            let end = dates.partition_point(|date| *date < span.end);
+            let last = span.end.yesterday().ok()?;
+            let label = if last == span.start {
+                last.strftime("%a, %b %-d").to_string()
+            } else {
+                format!(
+                    "{} – {}",
+                    span.start.strftime("%b %-d, %Y"),
+                    last.strftime("%b %-d, %Y")
+                )
+            };
+            Entry::date_only(
+                ScheduleItemId::Span(span.id),
+                &span.title,
+                span.notes.as_deref(),
+                category(span.category_id)?,
+                format!("{label} · All day"),
+                &dates[start..end],
+            )
+        }));
+        entries.extend(self.visible_milestones(range).filter_map(|(task, date)| {
+            Entry::date_only(
+                ScheduleItemId::Milestone(task.id),
+                &task.title,
+                None,
+                category(task.category_id)?,
+                format!("{} · Milestone", date.strftime("%a, %b %-d")),
+                &[date],
+            )
+        }));
+        entries.sort_by_key(|entry| (entry.date, entry.start));
+        entries
+    }
+
     pub(super) fn open_agenda(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.is_calendar_editable() {
             return;
@@ -97,16 +184,7 @@ impl CadenceView {
             )
         };
         let categories = snapshot.categories.clone();
-        let entries = self
-            .visible_surface_events(mode)
-            .iter()
-            .filter_map(|event| {
-                let category = categories
-                    .iter()
-                    .find(|category| category.id() == event.category_id())?;
-                Some(Entry::new(event, category, self.settings.clock_format()))
-            })
-            .collect();
+        let entries = self.agenda_entries(range, &categories);
         let owner = cx.entity().downgrade();
         let search = cx.new(|cx| {
             InputState::new(window, cx).placeholder("Search title, notes, category or date")
@@ -145,10 +223,14 @@ impl CadenceView {
 }
 
 impl Agenda {
-    fn inspect(&self, id: OccurrenceId, date: Date, window: &mut Window, cx: &mut App) {
+    fn inspect(&self, id: ScheduleItemId, date: Date, window: &mut Window, cx: &mut App) {
         window.close_sheet(cx);
         self.owner
-            .update(cx, |view, cx| view.inspect_event(id, date, window, cx))
+            .update(cx, |view, cx| match id {
+                ScheduleItemId::Occurrence(id) => view.inspect_event(id, date, window, cx),
+                ScheduleItemId::Span(id) => view.edit_span(id, window, cx),
+                ScheduleItemId::Milestone(id) => view.edit_task(Some(id), true, window, cx),
+            })
             .ok();
     }
 
@@ -203,7 +285,9 @@ impl Render for Agenda {
             .collect();
         let mut totals = BTreeMap::<CategoryId, u32>::new();
         for entry in &matches {
-            *totals.entry(entry.category).or_default() += entry.minutes;
+            if entry.minutes > 0 {
+                *totals.entry(entry.category).or_default() += entry.minutes;
+            }
         }
         let noun = if matches.len() == 1 {
             "event"
