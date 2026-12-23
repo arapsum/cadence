@@ -507,10 +507,16 @@ pub fn expand_series(
             .iter()
             .find(|exception| exception.original_date == original_date);
         match exception.map(|exception| &exception.kind) {
-            Some(RecurrenceExceptionKind::Cancelled) => {}
-            Some(RecurrenceExceptionKind::Modified(draft)) => occurrences.push(
-                EventOccurrence::recurring(series.id, original_date, draft.clone()),
-            ),
+            Some(RecurrenceExceptionKind::Modified(draft)) if range.contains(draft.date) => {
+                occurrences.push(EventOccurrence::recurring(
+                    series.id,
+                    original_date,
+                    draft.clone(),
+                ));
+            }
+            // Cancellations and replacements moved outside the displayed dates
+            // both suppress the original occurrence.
+            Some(_) => {}
             None => occurrences.push(EventOccurrence::recurring(
                 series.id,
                 original_date,
@@ -738,6 +744,21 @@ mod tests {
             timestamp,
         )
         .expect("replacement is valid");
+        let original_day = expand_series(
+            &series,
+            std::slice::from_ref(&moved),
+            range(Date::constant(2026, 3, 1), Date::constant(2026, 3, 2)),
+        );
+        assert_eq!(original_day, Vec::<EventOccurrence>::new());
+        let destination_day = expand_series(
+            &series,
+            std::slice::from_ref(&moved),
+            range(Date::constant(2026, 3, 4), Date::constant(2026, 3, 5)),
+        );
+        assert_eq!(destination_day.len(), 2);
+        assert!(destination_day.iter().any(|event| {
+            event.id().recurring() == Some((series.id(), Date::constant(2026, 3, 1)))
+        }));
         let occurrences = expand_series(
             &series,
             &[cancelled, moved],
