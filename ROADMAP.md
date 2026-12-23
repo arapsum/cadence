@@ -17,7 +17,7 @@ Google Calendar replacement.
 
 ## Planning work after M11
 
-The development build implements all [sixteen planning features](docs/PLANNING.md).
+Cadence 0.1.11 includes all [sixteen planning features](docs/PLANNING.md).
 They cover Month and Gantt views, date navigation, Agenda search and totals,
 multi-day events, task scheduling, milestones, dependencies, baselines, free
 time, buffers, saved filters and iCalendar exchange.

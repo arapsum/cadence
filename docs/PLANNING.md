@@ -8,7 +8,7 @@ The [second benchmark](PLANNING_2.md) covers twelve further workflows for tasks,
 
 ## Sixteen additions
 
-All sixteen features are implemented in this development build. Each row links
+Cadence 0.1.11 includes all sixteen features. Each row links
 to the workflow that inspired it. The [user guide](USER_GUIDE.md) covers the
 controls and current limits.
 
