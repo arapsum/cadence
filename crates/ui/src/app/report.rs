@@ -88,6 +88,42 @@ impl ReportPanel {
         }
     }
 
+    fn export_csv(&self, window: &Window, cx: &Context<'_, Self>) {
+        let Some(owner) = self.owner.upgrade() else {
+            return;
+        };
+        let path = &owner.read(cx).storage_path;
+        let directory = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let filename = format!("cadence-week-{}.csv", self.report.dates[0]);
+        let picker = cx.prompt_for_new_path(directory, Some(&filename));
+        let executor = cx.background_executor().clone();
+        // Freeze the week the user saw even if the calendar changes during the prompt.
+        let report = self.report.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            let result = match picker.await {
+                Ok(Ok(Some(mut path))) => {
+                    if path.extension().is_none() {
+                        path.set_extension("csv");
+                    }
+                    executor
+                        .spawn(async move { report.export_csv(&path) })
+                        .await
+                }
+                Ok(Err(error)) => Err(error.to_string()),
+                _ => return,
+            };
+            let _ = owner.update_in(cx, |view, window, cx| match result {
+                Ok(()) => {
+                    window.push_notification(Notification::success("Weekly report exported"), cx);
+                }
+                Err(error) => {
+                    view.show_error(format!("Could not export the report. {error}"), window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     fn navigation(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         let [first, .., last] = self.report.dates;
         let label = format!(
@@ -289,6 +325,17 @@ impl Render for ReportPanel {
                             .text_sm()
                             .text_color(muted)
                             .child(format!("scheduled · {count} {label}")),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        Button::new("report-export")
+                            .small()
+                            .outline()
+                            .label("Export CSV…")
+                            .tooltip("Export all seven days in minutes")
+                            .on_click(
+                                cx.listener(|panel, _, window, cx| panel.export_csv(window, cx)),
+                            ),
                     ),
             )
             .child(div().text_xs().text_color(muted).child(help))

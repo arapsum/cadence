@@ -647,3 +647,28 @@ fn weekly_budgets_reject_invalid_minutes_and_update_the_open_report(cx: &mut Tes
     settle_sheet(&mut cx);
     assert!(cx.debug_bounds("report-budget").is_none());
 }
+
+#[gpui_kit::test]
+fn csv_export_uses_the_report_week_and_supports_cancel(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 900., 770.);
+    calendar.update_in(&mut cx, CadenceView::open_weekly_report);
+    settle_sheet(&mut cx);
+    cx.update(|window, app| window.click("report-export", app));
+    assert!(cx.did_prompt_for_new_path());
+    cx.simulate_new_path_selection(|_| None);
+    cx.run_until_parked();
+    draw(&mut cx);
+    cx.update(|window, app| window.click("report-next", app));
+    draw(&mut cx);
+    cx.update(|window, app| window.click("report-export", app));
+    assert!(cx.did_prompt_for_new_path());
+    let path = std::env::temp_dir().join(format!("cadence-week-{}", uuid::Uuid::now_v7()));
+    let csv = path.with_extension("csv");
+    cx.simulate_new_path_selection(|_| Some(path));
+    cx.run_until_parked();
+    let result = std::fs::read_to_string(&csv).unwrap();
+    std::fs::remove_file(csv).unwrap();
+    assert!(result.starts_with("Category,2026-12-27,2026-12-28,"));
+    assert!(result.contains(",2027-01-02,Total minutes,"));
+}
