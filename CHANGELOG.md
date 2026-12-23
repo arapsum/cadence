@@ -11,6 +11,13 @@ All notable Cadence releases are documented here. The format follows
 - Month calendar with date-specific event creation and Day plan links.
 - Gantt chart with one-day and seven-day scales for scheduled occurrences.
 - Go to date, workspace shortcuts, Agenda search and time totals by category.
+- All-day and multi-day events in the calendar, Gantt and Agenda.
+- Task inbox with drag scheduling on Week and Day, milestones, task links
+  and dependency warnings.
+- Named Gantt baselines with start, finish and duration comparisons.
+- Free-time suggestions, optional buffers and short-break warnings.
+- Saved filters combining categories with words from titles and notes.
+- iCalendar export and selective import with a conflict preview and Undo.
 - JSON backup export and restore controls with a pre-restore backup.
 
 ### Changed

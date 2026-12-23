@@ -6,42 +6,52 @@ single-user timetable and the cost of changing how it stores events.
 
 ## Sixteen additions
 
-Five features are implemented in this working tree. The other eleven are proposals.
-Each row links to the behavior that inspired it and describes how it fits Cadence.
+All sixteen features are implemented in this development build. Each row links
+to the workflow that inspired it. The [user guide](USER_GUIDE.md) covers the
+controls and current limits.
 
-| # | Feature | Benchmark | Cadence behavior | Status |
-| --- | --- | --- | --- | --- |
-| 1 | Month event calendar | [Google Calendar views](https://support.google.com/calendar/answer/6110849?co=GENIE.Platform%3DDesktop&hl=en) | Show complete weeks starting on the preferred weekday. Open a day, inspect an event or create one from a date cell. | Implemented |
-| 2 | Gantt chart | [Microsoft Project](https://support.microsoft.com/en-au/project/work-with-the-gantt-chart-view) | Pair each occurrence with its time-scaled bar. Switch between one day and seven days. | Implemented for scheduled events |
-| 3 | Jump to date | [Google Calendar shortcuts](https://support.google.com/calendar/answer/37034?hl=en) | Open a date picker from the period label or Ctrl+G in any workspace. | Implemented |
-| 4 | Event search | [Google Calendar search](https://support.google.com/calendar/answer/37176?hl=en) | Search Agenda by title, notes, category, date or time, then open the matching occurrence. | Implemented for visible dates |
-| 5 | All-day and multi-day events | [Apple Calendar](https://support.apple.com/en-euro/guide/calendar/icl1018/mac) | Give date-only events their own lane. Store an exclusive end date and show continued events across week boundaries. | Proposed |
-| 6 | Unscheduled task inbox | [Todoist calendar layout](https://www.todoist.com/help/todoist/features/use-the-calendar-layout-in-todoist-lPHRQTu0o) | Capture work with an optional duration and assign a date later. | Proposed |
-| 7 | Drag tasks onto the calendar | [Todoist time blocking](https://www.todoist.com/help/todoist/get-started/time-blocking-in-todoist-d6Pf1uTpc) | Preview an inbox item in Week or Day. Check conflicts before committing and support Undo. | Proposed |
-| 8 | Milestones | [Asana Timeline](https://help.asana.com/s/article/plan-and-execute-projects-with-timeline) | Mark a deadline with a diamond on the chart without reserving time. | Proposed |
-| 9 | Task dependencies | [Asana Gantt](https://help.asana.com/s/article/gantt-view) | Link tasks, reject dependency cycles and flag a successor scheduled before its predecessor finishes. | Proposed |
-| 10 | Planned versus current schedule | [Asana baselines](https://help.asana.com/s/article/gantt-view) | Save a named baseline and compare changed starts, finishes and durations. | Proposed |
-| 11 | Free-time finder | [Outlook Scheduling Assistant](https://support.microsoft.com/en-us/outlook/training/schedule-with-outlook-on-the-web) | Find gaps of a chosen length in local working hours. Include busy time from hidden categories. | Proposed |
-| 12 | Buffers between events | [Outlook event length settings](https://support.microsoft.com/en-us/outlook/make-all-your-events-shorter-automatically) | Offer a gap between adjacent commitments and preview its effect before changing a schedule. | Proposed |
-| 13 | Saved filters across categories | [Todoist filters](https://www.todoist.com/help/todoist/features/introduction-to-filters-V98wIH) | Name and recall a combination of categories and search terms across views. | Proposed |
-| 14 | Time totals by category | [Google Calendar Time Insights](https://support.google.com/calendar/answer/10738043?hl=en-GB) | Sum the durations of matching occurrences by category as the Agenda query changes. | Implemented |
-| 15 | iCalendar import with conflict preview | [Google Calendar import](https://support.google.com/calendar/answer/37118?hl=en) | Read a local .ics file, preview duplicates, unsupported recurrence rules and overlaps, then let the user choose what to keep. | Proposed |
-| 16 | iCalendar export | [Google Calendar export](https://support.google.com/calendar/answer/37111?hl=en) | Write portable .ics events with stable IDs and recurrence exceptions. Keep JSON backups for full recovery. | Proposed |
+| # | Feature | Benchmark | Cadence behavior |
+| --- | --- | --- | --- |
+| 1 | Month event calendar | [Google Calendar views](https://support.google.com/calendar/answer/6110849?co=GENIE.Platform%3DDesktop&hl=en) | Show complete weeks starting on the preferred weekday. Open a day, inspect an event or create one from a date cell. |
+| 2 | Gantt chart | [Microsoft Project](https://support.microsoft.com/en-au/project/work-with-the-gantt-chart-view) | Compare timed events, date ranges and milestones at one-day or seven-day scale. |
+| 3 | Jump to date | [Google Calendar shortcuts](https://support.google.com/calendar/answer/37034?hl=en) | Open a date picker from the period label or Ctrl+G in any workspace. |
+| 4 | Event search | [Google Calendar search](https://support.google.com/calendar/answer/37176?hl=en) | Search visible dates by title, notes, category, date or time. Open a matching event or milestone. |
+| 5 | All-day and multi-day events | [Apple Calendar](https://support.apple.com/en-euro/guide/calendar/icl1018/mac) | Give date-only events their own lane. Store an exclusive end date and show continued events across week boundaries. |
+| 6 | Unscheduled task inbox | [Todoist calendar layout](https://www.todoist.com/help/todoist/features/use-the-calendar-layout-in-todoist-lPHRQTu0o) | Capture work with an optional duration and assign a date later. |
+| 7 | Drag tasks onto the calendar | [Todoist time blocking](https://www.todoist.com/help/todoist/get-started/time-blocking-in-todoist-d6Pf1uTpc) | Preview an inbox item in Week or Day. Check conflicts before committing and support Undo. |
+| 8 | Milestones | [Asana Timeline](https://help.asana.com/s/article/plan-and-execute-projects-with-timeline) | Mark a deadline with a diamond on the chart without reserving time. |
+| 9 | Task dependencies | [Asana Gantt](https://help.asana.com/s/article/gantt-view) | Link tasks, reject dependency cycles and flag a successor scheduled before its predecessor finishes. |
+| 10 | Planned versus current schedule | [Asana baselines](https://help.asana.com/s/article/gantt-view) | Save a named baseline and compare changed starts, finishes and durations. |
+| 11 | Free-time finder | [Outlook Scheduling Assistant](https://support.microsoft.com/en-us/outlook/training/schedule-with-outlook-on-the-web) | Find gaps of a chosen length in local working hours. Include busy time from hidden categories. |
+| 12 | Buffers between events | [Outlook event length settings](https://support.microsoft.com/en-us/outlook/make-all-your-events-shorter-automatically) | Preview how a break changes available times. Save a default and see warnings when editing events. |
+| 13 | Saved filters across categories | [Todoist filters](https://www.todoist.com/help/todoist/features/introduction-to-filters-V98wIH) | Name and recall a combination of categories and search terms across views. |
+| 14 | Time totals by category | [Google Calendar Time Insights](https://support.google.com/calendar/answer/10738043?hl=en-GB) | Sum the durations of matching occurrences by category as the Agenda query changes. |
+| 15 | iCalendar import with conflict preview | [Google Calendar import](https://support.google.com/calendar/answer/37118?hl=en) | Review duplicates, unsupported entries and conflicts before choosing which events to import from a local `.ics` file. |
+| 16 | iCalendar export | [Google Calendar export](https://support.google.com/calendar/answer/37111?hl=en) | Write `.ics` events with stable IDs and recurrence exceptions. Keep JSON backups for full recovery. |
 
-## Why this order
+## How the features work together
 
-Month answers “which days are busy?” and Gantt answers “when does each block
-start and finish?” Both use the same filtered occurrences as the timetable.
-Recurring sessions have separate bars, so a weekly meeting leaves the days
-between meetings free. Date navigation, search and totals work on the same
-data without a new storage format.
+Month shows busy dates and Gantt compares durations. Recurring sessions get
+separate bars, so a weekly meeting leaves the days between meetings free.
+Agenda searches only the displayed dates, even for open-ended routines. A
+multi-day event appears once in the results and matches any visible day it
+covers. Only timed events contribute to the totals.
 
-For the next iteration, the free-time finder can reuse the existing conflict
-rules. Longer project plans need a decision about date-only spans, milestones
-and unscheduled work. Today each scheduled event starts and ends on one civil
-day. Model those new types before adding dependency links, comparisons and
-interchange. An unbounded recurring series also needs a bounded search horizon
-before search can extend beyond the displayed dates.
+Tasks can stay in the inbox until they have a start time. Scheduling one
+creates a linked event. Milestones have a date and take no time. Dependency
+warnings and named baselines help the user decide which dates to change.
+Cadence leaves those changes to the user.
+
+The free-time finder checks the whole schedule within the displayed dates,
+including hidden categories and all-day commitments. A saved buffer changes
+the suggestions and adds a warning in the event editor. Users can still
+schedule back-to-back events.
+
+Planning records share the local SQLite transaction and JSON backup with
+the timetable. Importing an iCalendar file merges the selected events in one
+undoable change. Export covers calendar events and supported recurrence
+rules. Use JSON to move the complete plan, including task links, baselines,
+saved filters and preferences.
 
 ## GPUI component libraries
 

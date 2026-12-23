@@ -40,7 +40,12 @@ to compare durations across one or seven days. Agenda searches the displayed
 dates and shows scheduled time per category. All views respect the active
 category filter.
 
-Cadence stores recurring events, exceptions, reminders and preferences
-locally. Each timed event fits within a single civil day. The
-[planning benchmark](docs/PLANNING.md) describes the proposals for longer
-events, unscheduled work and task dependencies.
+Timed events fit within a single civil day. All-day events can span dates.
+The task inbox holds work until it is scheduled. Gantt shows milestones,
+dependency warnings and changes from a saved baseline. Saved filters narrow
+the visible plan. The free-time finder still checks hidden commitments and
+can leave a break between events.
+
+Cadence stores events, planning records, reminders and preferences locally.
+Use iCalendar to exchange events and JSON to back up the full timetable.
+The [planning benchmark](docs/PLANNING.md) describes all sixteen additions.

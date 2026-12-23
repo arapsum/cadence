@@ -65,10 +65,23 @@ or seven days. Each occurrence has a separate row. Repeated sessions stay
 visually separate and clicking a bar opens its underlying occurrence.
 The one-day scale shows small differences between short events more clearly.
 
+All-day events occupy separate lanes above timed events. Month clips their
+bars to each week and keeps the original record intact. The task inbox stays
+above the grid during a drag so the user can see the proposed time and any
+conflict. Milestones use diamonds on Gantt. Dependency links flag scheduling
+problems without moving tasks. A saved baseline overlays the original time
+range and exposes changes to start, finish and duration.
+
 Agenda searches the dates on screen. The offscreen Week scroll buffer
-stays out of search results and totals. Category totals sum each matching
-occurrence once, even when legacy records overlap. Drag, resize and bulk
-selection remain on the Week grid and Day plan.
+stays out of search results and totals. Each all-day event appears once.
+Category totals sum each matching timed occurrence once, even when legacy
+records overlap. Drag, resize and bulk selection remain on the Week grid
+and Day plan.
+
+Saved filters narrow the calendar, Gantt, task inbox and Agenda together.
+The free-time finder always includes hidden commitments. Its buffer preview
+changes the suggested times immediately. Saving the buffer also enables
+advisory warnings in the event editor.
 
 ## M10 rolling Week viewport and appearance previews
 

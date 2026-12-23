@@ -17,10 +17,12 @@ Google Calendar replacement.
 
 ## Planning work after M11
 
-The [sixteen-feature comparison](docs/PLANNING.md) tracks the next round of
-work. Month, a one-day and seven-day Gantt chart, direct date navigation,
-Agenda search and category totals are implemented in the development build.
-The original milestones below record the scope at each stage.
+The development build implements all [sixteen planning features](docs/PLANNING.md).
+They cover Month and Gantt views, date navigation, Agenda search and totals,
+multi-day events, task scheduling, milestones, dependencies, baselines, free
+time, buffers, saved filters and iCalendar exchange. See the [user guide](docs/USER_GUIDE.md)
+for workflows and limits. The original milestones below record the scope
+at each stage.
 
 ## Scope
 
