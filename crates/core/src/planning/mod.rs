@@ -4,6 +4,7 @@ pub mod availability;
 pub mod filters;
 pub mod ical;
 pub mod tasks;
+pub mod templates;
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -43,6 +44,7 @@ pub struct PlanningData {
     pub filters: filters::SavedFilters,
     pub ical_uids: std::collections::BTreeMap<EventId, String>,
     pub tasks: tasks::TaskBoard,
+    pub templates: Vec<templates::EventTemplate>,
 }
 
 impl PlanningData {
@@ -53,6 +55,7 @@ impl PlanningData {
         }
         self.filters.validate(categories)?;
         self.tasks.validate()?;
+        templates::validate(&self.templates, categories)?;
         self.working_hours.validate()?;
         if self.tasks.items.iter().any(|task| !known(task.category_id)) {
             return Err("A planning task references an unknown category.".into());
@@ -81,6 +84,11 @@ impl PlanningData {
     pub fn category_usage(&self, id: CategoryId) -> usize {
         self.filters.category_usage(id)
             + self
+                .templates
+                .iter()
+                .filter(|template| template.category_id == id)
+                .count()
+            + self
                 .tasks
                 .items
                 .iter()
@@ -95,6 +103,11 @@ impl PlanningData {
 
     pub fn replace_category(&mut self, from: CategoryId, to: CategoryId) {
         self.filters.replace_category(from, to);
+        for template in &mut self.templates {
+            if template.category_id == from {
+                template.category_id = to;
+            }
+        }
         for task in &mut self.tasks.items {
             if task.category_id == from {
                 task.category_id = to;
