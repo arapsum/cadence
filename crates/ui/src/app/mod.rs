@@ -44,7 +44,17 @@ pub fn init(cx: &mut App) {
 }
 
 pub fn open_main_window(cx: &AsyncApp) -> gpui_kit::Task<gpui_kit::Result<WindowHandle<Root>>> {
-    let options = cx.update(|cx| main_window_options(cx));
+    open_main_window_at(cx, None)
+}
+
+fn open_main_window_at(
+    cx: &AsyncApp,
+    bounds: Option<WindowBounds>,
+) -> gpui_kit::Task<gpui_kit::Result<WindowHandle<Root>>> {
+    let mut options = cx.update(|cx| main_window_options(cx));
+    if let Some(bounds) = bounds {
+        options.window_bounds = Some(bounds);
+    }
     cx.open_window(options, mount_main_window)
 }
 

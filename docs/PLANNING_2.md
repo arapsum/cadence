@@ -27,7 +27,7 @@ time off and see where their time is going.
 
 ## Twelve implemented additions
 
-All twelve are in the development build. The [user guide](USER_GUIDE.md)
+Cadence 0.1.11 includes all twelve. The [user guide](USER_GUIDE.md)
 covers the controls, examples and limits.
 
 | # | Workflow | What you can do in Cadence | Reference |

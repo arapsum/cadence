@@ -1,7 +1,7 @@
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AnyWindowHandle, App, AppContext, BorrowAppContext, Global, Subscription, Window};
 
-use super::state::CadenceView;
+use super::state::{BackupOperation, CadenceView};
 
 const SAVE_IN_PROGRESS_MESSAGE: &str =
     "Cadence is still saving. Try closing again when the save finishes.";
@@ -28,7 +28,7 @@ pub(super) fn init(cx: &mut App) {
     cx.set_global(MainWindowRegistry::default());
     cx.on_system_notification_response(|response, app| {
         let tag = response.tag.to_string();
-        route_notification_response(&tag, app);
+        present_main_window(Some(&tag), app);
     });
 
     let close_subscription = cx.on_window_closed(|cx, closed_window_id| {
@@ -69,62 +69,70 @@ fn current_main_window<C: AppContext>(
     cx.read_global(|registry: &MainWindowRegistry, _| registry.handle.zip(registry.view.clone()))
 }
 
-fn route_notification_response(tag: &str, cx: &mut App) {
-    if let Some((window, view)) = current_main_window(cx)
-        && deliver_notification_response(tag, window, &view, cx)
-    {
-        return;
-    }
-    cx.global_mut::<MainWindowRegistry>()
-        .pending_notifications
-        .push(tag.to_owned());
-    reopen_main_window(cx);
-}
-
-/// GPUI opens windows asynchronously. Coalesce tray clicks and deliver any
-/// notification responses only once the shared calendar has been mounted.
-fn reopen_main_window(cx: &mut App) {
+/// A tray click or reminder arrives from outside the Wayland surface.
+/// GNOME can leave a minimized window hidden after activation. A quick
+/// restore can also precede the Wayland suspended event, so check focus
+/// and remount an inactive calendar without waiting for that event.
+fn present_main_window(notification: Option<&str>, cx: &mut App) {
     let registry = cx.global_mut::<MainWindowRegistry>();
+    if let Some(tag) = notification {
+        registry.pending_notifications.push(tag.to_owned());
+    }
     if registry.opening {
         return;
     }
-    registry.opening = true;
-    registry.handle = None;
-    cx.spawn(async |cx| {
-        let result = super::open_main_window(cx).await;
+
+    let mut replacement = None;
+    if let Some((handle, view)) = current_main_window(cx) {
+        let result = handle.update(cx, |_, window, cx| {
+            // A dialog or file picker may contain unsaved work and is
+            // bound to this native window. Keep its original surface.
+            if !window.is_window_active()
+                && !window.has_active_dialog(cx)
+                && !window.has_active_sheet(cx)
+                && view.read(cx).backup_operation == BackupOperation::Idle
+            {
+                return Some(window.window_bounds());
+            }
+            activate_and_deliver(window, &view, cx);
+            None
+        });
+        match result {
+            Ok(None) => return,
+            Ok(Some(bounds)) => replacement = Some((handle, bounds)),
+            Err(_) => {}
+        }
+    }
+
+    cx.global_mut::<MainWindowRegistry>().opening = true;
+    cx.spawn(async move |cx| {
+        let result = super::open_main_window_at(cx, replacement.map(|(_, bounds)| bounds)).await;
         cx.update(|cx| {
-            let registry = cx.global_mut::<MainWindowRegistry>();
-            registry.opening = false;
+            cx.global_mut::<MainWindowRegistry>().opening = false;
             if let Err(error) = result {
                 eprintln!("Cadence could not reopen the main window: {error:#}");
                 return;
             }
-            let tags = std::mem::take(&mut registry.pending_notifications);
+            // Only retire the old window once its replacement has mounted.
+            if let Some((old, _)) = replacement {
+                let _ = old.update(cx, |_, window, _| window.remove_window());
+            }
             if let Some((window, view)) = current_main_window(cx) {
-                for tag in tags {
-                    deliver_notification_response(&tag, window, &view, cx);
-                }
+                let _ = window.update(cx, |_, window, cx| activate_and_deliver(window, &view, cx));
             }
         });
     })
     .detach();
 }
 
-fn deliver_notification_response(
-    tag: &str,
-    window: AnyWindowHandle,
-    view: &gpui_kit::Entity<CadenceView>,
-    cx: &mut App,
-) -> bool {
-    window
-        .update(cx, |_, window, cx| {
-            window.activate_window();
-            view.update(cx, |view, cx| {
-                view.handle_notification_response(tag, window, cx);
-            });
-            true
-        })
-        .unwrap_or(false)
+fn activate_and_deliver(window: &mut Window, view: &gpui_kit::Entity<CadenceView>, cx: &mut App) {
+    window.activate_window();
+    let tags = std::mem::take(&mut cx.global_mut::<MainWindowRegistry>().pending_notifications);
+    for tag in tags {
+        view.update(cx, |view, cx| {
+            view.handle_notification_response(&tag, window, cx);
+        });
+    }
 }
 
 fn persistence_allows_close(cx: &mut App) -> bool {
@@ -238,7 +246,7 @@ fn install_tray(cx: &App) {
         });
 
         while let Ok(command) = receiver.recv().await {
-            if !dispatch_tray_command_async(command, cx) {
+            if !cx.update(|app| dispatch_tray_command(command, app)) {
                 break;
             }
         }
@@ -246,46 +254,18 @@ fn install_tray(cx: &App) {
     .detach();
 }
 
-#[cfg(all(target_os = "linux", not(test)))]
-fn dispatch_tray_command_async(command: TrayCommand, cx: &mut gpui_kit::AsyncApp) -> bool {
+#[cfg(target_os = "linux")]
+fn dispatch_tray_command(command: TrayCommand, cx: &mut App) -> bool {
     match command {
         TrayCommand::Show => {
-            if let Some((window, _)) = current_main_window(cx)
-                && window
-                    .update(cx, |_, window, _| window.activate_window())
-                    .is_ok()
-            {
-                return true;
-            }
-            cx.update(reopen_main_window);
+            present_main_window(None, cx);
             true
         }
         TrayCommand::Quit => {
             if let Some((window, _)) = current_main_window(cx) {
                 let _ = window.update(cx, |_, window, _| window.remove_window());
             }
-            cx.update(|cx| cx.quit());
-            false
-        }
-    }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-fn dispatch_tray_command<C: AppContext>(
-    command: TrayCommand,
-    window: AnyWindowHandle,
-    cx: &mut C,
-) -> bool {
-    match command {
-        TrayCommand::Show => {
-            let _ = window.update(cx, |_, window, _| window.activate_window());
-            true
-        }
-        TrayCommand::Quit => {
-            let _ = window.update(cx, |_, window, cx| {
-                window.remove_window();
-                cx.quit();
-            });
+            cx.quit();
             false
         }
     }
@@ -321,52 +301,86 @@ mod tests {
         assert_eq!(receiver.try_recv(), Ok(TrayCommand::Quit));
     }
 
-    #[gpui_kit::test]
-    fn show_dispatch_activates_the_owned_window(cx: &mut TestAppContext) {
-        let first = cx.add_empty_window();
-        let main_window = first
-            .read(|app| app.windows().into_iter().next())
-            .expect("main window should be open");
-        let second = first.cx.add_empty_window();
-        let second_window = second
-            .read(|app| {
-                app.windows()
-                    .into_iter()
-                    .find(|window| *window != main_window)
-            })
-            .expect("second window should be open");
-        second.update(|window, _| window.activate_window());
-        second.run_until_parked();
-        assert_eq!(
-            second.read(gpui_kit::App::active_window),
-            Some(second_window)
-        );
-
-        assert!(dispatch_tray_command(
-            TrayCommand::Show,
-            main_window,
-            &mut second.cx
-        ));
-        second.run_until_parked();
-
-        assert_eq!(second.read(gpui_kit::App::active_window), Some(main_window));
+    fn open_calendar(cx: &TestAppContext) -> (AnyWindowHandle, gpui_kit::Entity<CadenceView>) {
+        cx.update(crate::init);
+        cx.update(|app| present_main_window(None, app));
+        cx.run_until_parked();
+        cx.read(|app| current_main_window(app).unwrap())
     }
 
     #[gpui_kit::test]
-    fn quit_dispatch_removes_the_owned_window_and_stops_dispatch(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let main_window = cx
-            .read(|app| app.windows().into_iter().next())
-            .expect("main window should be open");
-        assert_eq!(cx.read(|app| app.windows().len()), 1);
-
-        assert!(!dispatch_tray_command(
-            TrayCommand::Quit,
-            main_window,
-            &mut cx.cx
-        ));
+    fn show_dispatch_reuses_the_active_window(cx: &TestAppContext) {
+        let (window, _) = open_calendar(cx);
+        assert_eq!(cx.read(App::active_window), Some(window));
+        assert!(cx.update(|app| dispatch_tray_command(TrayCommand::Show, app)));
         cx.run_until_parked();
+        assert_eq!(cx.read(App::active_window), Some(window));
+        assert_eq!(cx.read(App::windows), vec![window]);
+    }
 
-        assert_eq!(cx.read(|app| app.windows().len()), 0);
+    #[gpui_kit::test]
+    fn tray_and_reminder_restore_one_inactive_calendar(cx: &mut TestAppContext) {
+        let (original, calendar) = open_calendar(cx);
+        let other = cx.add_empty_window();
+        other.update(|window, _| window.activate_window());
+        other.run_until_parked();
+        assert_ne!(cx.read(App::active_window), Some(original));
+
+        cx.update(|app| {
+            assert!(dispatch_tray_command(TrayCommand::Show, app));
+            present_main_window(Some("expired-reminder"), app);
+            assert!(dispatch_tray_command(TrayCommand::Show, app));
+        });
+        cx.run_until_parked();
+        let (restored, view) = cx.read(|app| current_main_window(app).unwrap());
+        assert_ne!(original, restored);
+        assert_eq!(cx.read(App::active_window), Some(restored));
+        assert_eq!(calendar.entity_id(), view.entity_id());
+        assert_eq!(cx.read(App::windows).len(), 2);
+        assert!(!cx.read(App::windows).contains(&original));
+        assert!(cx.read(|app| {
+            app.global::<MainWindowRegistry>()
+                .pending_notifications
+                .is_empty()
+        }));
+    }
+
+    #[gpui_kit::test]
+    fn restoring_an_open_editor_keeps_the_dialog(cx: &mut TestAppContext) {
+        let (original, _) = open_calendar(cx);
+        original
+            .update(cx, |_, window, cx| {
+                window.open_dialog(cx, |dialog, _, _| dialog.title("Draft"))
+            })
+            .unwrap();
+        let other = cx.add_empty_window();
+        other.update(|window, _| window.activate_window());
+        other.run_until_parked();
+        cx.update(|app| present_main_window(None, app));
+        cx.run_until_parked();
+        assert_eq!(cx.read(App::active_window), Some(original));
+        assert!(
+            original
+                .update(cx, |_, window, app| window.has_active_dialog(app))
+                .unwrap()
+        );
+    }
+
+    #[gpui_kit::test]
+    fn tray_reopens_a_closed_calendar_and_quit_stops_dispatch(cx: &mut TestAppContext) {
+        let (original, calendar) = open_calendar(cx);
+        original
+            .update(cx, |_, window, _| window.remove_window())
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(cx.read(App::windows).len(), 0);
+        assert!(cx.update(|app| dispatch_tray_command(TrayCommand::Show, app)));
+        cx.run_until_parked();
+        let (restored, view) = cx.read(|app| current_main_window(app).unwrap());
+        assert_ne!(restored, original);
+        assert_eq!(view.entity_id(), calendar.entity_id());
+        assert!(!cx.update(|app| dispatch_tray_command(TrayCommand::Quit, app)));
+        cx.run_until_parked();
+        assert_eq!(cx.read(App::windows).len(), 0);
     }
 }

@@ -1,16 +1,20 @@
 # Cadence user guide
 
 Cadence is a local-first timetable. Your events, tasks and settings stay on
-the machine where you create them. This guide covers the development build.
-Some features may be missing from an older release package.
+the machine where you create them. This guide covers Cadence 0.1.11.
 
 ## Install and launch
 
-Download the `cadence_<version>_amd64.deb` asset from a GitHub release and
-install it with:
+If you are upgrading from 0.1.10, choose **Export backup** and quit
+Cadence from the tray first. The new version upgrades the database when
+you launch it. Keep the original backup if you might return to 0.1.10.
+
+Download `cadence_0.1.11_amd64.deb` and `SHA256SUMS` from
+[Cadence 0.1.11](https://github.com/arapsum/cadence/releases/tag/v0.1.11).
+Open a terminal in the download folder to check the file and install it.
 
 ```sh
-sudo apt install ./cadence_<version>_amd64.deb
+sha256sum -c SHA256SUMS && sudo apt install ./cadence_0.1.11_amd64.deb
 ```
 
 Launch **Cadence** from the application menu or run `cadence`. The supported
@@ -273,7 +277,9 @@ identifies its category, date, and start time; click the notification body or
 **View event** to restore Cadence and open the matching Day plan and event.
 Closing the main window keeps Cadence running in the Linux tray, while
 Minimize continues to minimize to the dock. Use **Show Cadence** to restore the
-window or **Quit Cadence** to exit from the tray menu.
+window or **Quit Cadence** to exit from the tray menu. If you minimize
+while a dialog, sheet or file picker is open, use the desktop’s window
+switcher to return to that window and keep the draft.
 
 ## Exchange events with other calendars
 

@@ -16,6 +16,12 @@
     <category>Calendar</category>
   </categories>
   <releases>
+    <release version="0.1.11" date="2026-12-23">
+      <description>
+        <p>Plan across dates with Month and Gantt views. Schedule tasks, track deadlines and compare your week with category budgets.</p>
+        <p>Reuse event templates, find free time within working hours, exchange iCalendar files and restore JSON backups.</p>
+      </description>
+    </release>
     <release version="0.1.10" date="2026-09-01">
       <description>
         <p>Adds a responsive Themes catalog, compact title toolbars, and a tray-aware main-window lifecycle.</p>
