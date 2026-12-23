@@ -6,8 +6,9 @@ of events or compare scheduled durations on a Gantt chart. Cadence uses Rust,
 [GPUI Kit 1.1.0](https://github.com/longbridge/gpui-kit/releases/tag/v1.1.0).
 
 The supported target is Ubuntu 26.04 LTS on x86_64 under Wayland. See the
-[planning benchmark](docs/PLANNING.md) for the sixteen feature proposals, the
-five implemented in this development build and the GPUI library comparison.
+[planning benchmark](docs/PLANNING.md) for the sixteen features in this
+development build and the GPUI library comparison. The [user guide](docs/USER_GUIDE.md)
+walks through the new **Plan** menu and calendar controls.
 
 ## What it does
 
@@ -18,10 +19,19 @@ five implemented in this development build and the GPUI library comparison.
   busy day from its **+N more** link.
 - Compare scheduled events on a **Gantt** chart with one-day and seven-day
   scales. Select a row to inspect or edit that occurrence.
-- Jump to a date, return to today and keep the category filter across views.
+- Add all-day events and multi-day blocks across weeks with **Plan → New
+  all-day event…**.
+- Capture work in the **Task inbox**. Drag a task onto Week or Day, or
+  schedule it by date and start time.
+- Add milestone dates, link tasks and spot dependency problems in Gantt.
+  Save a named baseline to compare start times, finishes and durations.
+- Find free time across all categories, preview optional breaks and open the
+  event editor at a suggested time.
+- Jump to a date, return to today and recall saved filters that combine
+  categories with words from event titles and notes.
 - Search **Agenda** by title, notes, category, date or time. See the scheduled
   time per category for the matching events in the displayed range.
-- Keep one event per time interval across every category, with a fixed time
+- Keep one timed event per interval across every category, with a fixed time
   gutter, sticky day headers, current-time treatment, and horizontal or
   vertical scrolling where needed.
 - Create events from the toolbar or an empty time slot; inspect, edit,
@@ -55,13 +65,25 @@ five implemented in this development build and the GPUI library comparison.
   settings pages. Hover or focus an option to preview it globally; click or
   press Enter/Space to commit, and leave Settings to restore the committed
   appearance.
-- Export or restore a JSON backup and reveal the data folder from the toolbar.
+- Import selected iCalendar events after reviewing duplicates, overlaps
+  and unsupported entries. Export the calendar to a new `.ics` file.
+- Export or restore a JSON backup of the full plan and reveal the data folder
+  from the toolbar.
 
 ## Screenshots
 
 ![Month calendar with example events and busy days](docs/screenshots/month-calendar.png)
 
 *Select a date to open a Day plan or use its plus button to add an event.*
+
+![Gantt showing linked tasks, multi-day reviews and a publication milestone](docs/screenshots/gantt-baseline.png)
+
+*Follow the links between tasks. The gray marks show the original schedule
+saved as “First draft”. Layout review has moved one day later.*
+
+![Task inbox above the Week grid and all-day lane](docs/screenshots/task-inbox.png)
+
+*Drag an inbox item onto the grid or enter an exact date and start time.*
 
 ![One-day Gantt view with event durations and a current-time line](docs/screenshots/gantt-day.png)
 
@@ -161,6 +183,7 @@ continues to launch the desktop application from the repository root.
 | Switch to Week, Month or Gantt | Cmd/Ctrl+1, Cmd/Ctrl+2, Cmd/Ctrl+3 |
 | Choose a date | Cmd/Ctrl+G |
 | Search the displayed dates in Agenda | Cmd/Ctrl+F |
+| Find free time | Cmd/Ctrl+Shift+F |
 | Move between dates in Month | Arrow keys, Home or End |
 | Open a Day plan | Click a date or weekday header, or press Enter/Space when focused |
 | Previous or next period | Alt+Left / Alt+Right |
@@ -273,6 +296,18 @@ After running the application, verify the following on the supported baseline:
 16. Jump to a leap day from Month, open a busy date and inspect the same event
     in Gantt at both scales. Check Agenda search and category totals with a
     filter applied, then return to Week.
+17. Add an all-day event across a week boundary. Find it by an intermediate
+    date in Agenda and check that the category duration stays the same.
+18. Schedule a task by dragging it into Week. Undo, use **Schedule** to set
+    a time, then add a milestone and link it to the task. Check the Gantt
+    warning for a reversed order and compare a move against a saved baseline.
+19. Apply a saved filter and open **Find free time**. Verify that hidden
+    commitments block suggestions. Save a buffer and try an adjacent event
+    to check the warning in the editor.
+20. Export an iCalendar file and import it into a test timetable. Review
+    overlapping candidates, switch the selection and undo the entire import.
+    Reopen the original JSON backup in a test profile and check its planning
+    records.
 
 On GNOME, a StatusNotifier/AppIndicator extension may be needed for the tray
 icon to be shown by the desktop shell. The application remains usable and
@@ -281,7 +316,7 @@ is available.
 
 ## Project documents
 
-- [Planning benchmark](docs/PLANNING.md) — proposed features and GPUI libraries.
+- [Planning benchmark](docs/PLANNING.md) — implemented features and GPUI libraries.
 - [Roadmap](ROADMAP.md) — scope, milestones, and technical direction.
 - [Product contract](PRODUCT.md) — product intent and experience principles.
 - [Design record](DESIGN.md) — surface, geometry, and editor decisions.
