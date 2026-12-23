@@ -1,11 +1,11 @@
-use gpui::{App, Context, IntoElement, Window, div, prelude::*, px};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
     dialog::{DialogAction, DialogButtonProps, DialogClose, DialogFooter},
     notification::Notification,
     window_paddings,
 };
+use gpui_kit::{App, Context, IntoElement, Window, div, prelude::*, px};
 use jiff::civil::Date;
 
 use crate::{
@@ -53,7 +53,7 @@ fn inspector_details(
 }
 
 struct InspectorDialogData {
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
     event_id: OccurrenceId,
     title: String,
     category_label: String,
@@ -64,7 +64,7 @@ struct InspectorDialogData {
 }
 
 fn inspector_footer(
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
     event_id: OccurrenceId,
     duplicate: FormDraft,
 ) -> DialogFooter {
@@ -186,6 +186,10 @@ impl CadenceView {
     ) {
         if !self.is_calendar_editable() {
             return;
+        }
+        if date != self.state.selected_date() {
+            self.state.select_date(date);
+            self.refresh_snapshot();
         }
         self.state.select_event(event_id, date);
         let event = match self.repository.occurrence(event_id) {
@@ -334,7 +338,7 @@ impl CadenceView {
                 .button_props(
                     DialogButtonProps::default()
                         .ok_text("Delete")
-                        .ok_variant(gpui_component::button::ButtonVariant::Danger)
+                        .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
                         .cancel_text("Keep event")
                         .show_cancel(true),
                 )

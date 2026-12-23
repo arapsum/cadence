@@ -1,6 +1,6 @@
-use gpui::Context;
-use gpui::Window;
-use gpui_component::{WindowExt as _, notification::Notification};
+use gpui_kit::Context;
+use gpui_kit::Window;
+use gpui_kit::component::{WindowExt as _, notification::Notification};
 use jiff::Timestamp;
 
 use crate::{

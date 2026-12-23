@@ -1,5 +1,5 @@
-use gpui::{Context, Window};
-use gpui_component::{WindowExt as _, button::Button, notification::Notification};
+use gpui_kit::component::{WindowExt as _, button::Button, notification::Notification};
+use gpui_kit::{Context, Window};
 
 use crate::{
     domain::{OccurrenceId, RecurrenceException},
@@ -49,9 +49,9 @@ impl CadenceView {
                 .title(format!("Delete {count} events?"))
                 .description(description.clone())
                 .button_props(
-                    gpui_component::dialog::DialogButtonProps::default()
+                    gpui_kit::component::dialog::DialogButtonProps::default()
                         .ok_text(format!("Delete {count} events"))
-                        .ok_variant(gpui_component::button::ButtonVariant::Danger)
+                        .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
                         .cancel_text("Keep events")
                         .show_cancel(true),
                 )

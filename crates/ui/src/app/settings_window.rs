@@ -1,12 +1,12 @@
-use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Global, IntoElement, Render, Subscription,
-    WeakEntity, Window, WindowBounds, WindowDecorations, WindowHandle, WindowId, WindowOptions,
-    div, prelude::*, px, size,
-};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Root, StyledExt as _, TitleBar, WindowExt as _,
     group_box::GroupBoxVariant,
     setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings},
+};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, FocusHandle, Global, IntoElement, Render, Subscription,
+    WeakEntity, Window, WindowBounds, WindowDecorations, WindowHandle, WindowId, WindowOptions,
+    div, prelude::*, px, size,
 };
 
 use crate::{APPLICATION_ID, domain::ClockFormat};
@@ -23,6 +23,7 @@ const SETTINGS_WINDOW_CONTEXT: &str = "CadenceSettings";
 #[derive(Default)]
 struct SettingsWindowRegistry {
     handle: Option<WindowHandle<Root>>,
+    opening: bool,
     owner_window_id: Option<WindowId>,
     #[allow(dead_code)]
     close_subscription: Option<Subscription>,
@@ -131,7 +132,7 @@ impl SettingsWindow {
 }
 
 impl Render for SettingsWindow {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let settings = Settings::new("cadence-settings")
             .sidebar_width(px(208.0))
             .with_group_variant(GroupBoxVariant::Outline)
@@ -148,9 +149,6 @@ impl Render for SettingsWindow {
             .text_color(cx.theme().foreground)
             .child(CadenceTitleBar::new("Settings"))
             .child(div().flex_1().min_h_0().overflow_hidden().child(settings))
-            .children(Root::render_sheet_layer(window, cx))
-            .children(Root::render_dialog_layer(window, cx))
-            .children(Root::render_notification_layer(window, cx))
     }
 }
 
@@ -170,7 +168,11 @@ fn open_settings_window(
     origin: Option<WindowHandle<Root>>,
     cx: &mut App,
 ) {
-    let existing = cx.global::<SettingsWindowRegistry>().handle;
+    let registry = cx.global::<SettingsWindowRegistry>();
+    if registry.opening {
+        return;
+    }
+    let existing = registry.handle;
     if let Some(existing) = existing
         && cx
             .windows()
@@ -185,42 +187,59 @@ fn open_settings_window(
         return;
     }
 
-    cx.update_global::<SettingsWindowRegistry, _>(|registry, _| registry.handle = None);
-    cx.defer(move |cx| {
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::centered(size(px(900.0), px(650.0)), cx)),
-            window_min_size: Some(size(px(640.0), px(480.0))),
-            window_decorations: Some(WindowDecorations::Client),
-            app_id: Some(APPLICATION_ID.to_owned()),
-            ..TitleBar::window_options()
-        };
+    let registry = cx.global_mut::<SettingsWindowRegistry>();
+    registry.handle = None;
+    registry.opening = true;
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::centered(None, size(px(900.0), px(650.0)), cx)),
+        window_min_size: Some(size(px(640.0), px(480.0))),
+        window_decorations: Some(WindowDecorations::Client),
+        app_id: Some(APPLICATION_ID.to_owned()),
+        ..TitleBar::window_options()
+    };
 
-        match cx.open_window(options, move |window, cx| {
-            window.set_window_title("Cadence — Settings");
-            let settings_window = cx.new(|cx| SettingsWindow::new(&owner, window, cx));
-            cx.new(|cx| Root::new(settings_window, window, cx))
-        }) {
-            Ok(handle) => {
-                cx.update_global::<SettingsWindowRegistry, _>(|registry, _| {
-                    registry.handle = Some(handle);
-                    registry.owner_window_id = Some(owner_window_id);
-                });
-            }
-            Err(error) => {
-                eprintln!("Cadence could not open the Settings window: {error:#}");
-                if let Some(origin) = origin {
-                    origin
-                        .update(cx, |_, window, cx| {
-                            window.push_notification(
-                                "Cadence could not open the Settings window.",
-                                cx,
-                            );
-                        })
-                        .ok();
+    let opening = cx.open_window(options, move |window, cx| {
+        window.set_window_title("Cadence — Settings");
+        let settings_window = cx.new(|cx| SettingsWindow::new(&owner, window, cx));
+        cx.new(|cx| Root::new(settings_window, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        let result = opening.await;
+        cx.update(|cx| {
+            cx.global_mut::<SettingsWindowRegistry>().opening = false;
+            match result {
+                Ok(handle) => {
+                    if cx
+                        .windows()
+                        .iter()
+                        .any(|window| window.window_id() == owner_window_id)
+                    {
+                        let registry = cx.global_mut::<SettingsWindowRegistry>();
+                        registry.handle = Some(handle);
+                        registry.owner_window_id = Some(owner_window_id);
+                    } else {
+                        handle
+                            .update(cx, |_, window, _| window.remove_window())
+                            .ok();
+                    }
+                }
+                Err(error) => {
+                    eprintln!("Cadence could not open the Settings window: {error:#}");
+                    if let Some(origin) = origin {
+                        origin
+                            .update(cx, |_, window, cx| {
+                                window.push_notification(
+                                    "Cadence could not open the Settings window.",
+                                    cx,
+                                );
+                            })
+                            .ok();
+                    }
                 }
             }
-        }
-    });
+        });
+    })
+    .detach();
 }
 
 fn general_settings_page(

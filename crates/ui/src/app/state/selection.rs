@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use gpui::Context;
+use gpui_kit::Context;
 
 use crate::{
     calendar::CalendarViewMode,
@@ -209,6 +209,11 @@ impl CadenceView {
     }
 
     fn bulk_selectable_count_for(&self, surface: CalendarViewMode) -> usize {
+        if surface == CalendarViewMode::Week
+            && self.workspace != crate::app::workspace::WorkspaceMode::Week
+        {
+            return 0;
+        }
         let Some(snapshot) = self.surface_snapshot(surface) else {
             return 0;
         };
@@ -230,6 +235,11 @@ impl CadenceView {
             CalendarViewMode::Day => self
                 .surface_snapshot(surface)
                 .map(|snapshot| snapshot.range),
+            CalendarViewMode::Week
+                if self.workspace != crate::app::workspace::WorkspaceMode::Week =>
+            {
+                self.planning_surface().map(|snapshot| snapshot.range)
+            }
             CalendarViewMode::Week => self.visible_week_range(),
         }
     }

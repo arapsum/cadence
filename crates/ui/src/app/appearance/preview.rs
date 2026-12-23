@@ -1,5 +1,5 @@
-use gpui::{App, Context, Entity, Subscription, Window};
-use gpui_component::ThemeMode;
+use gpui_kit::component::ThemeMode;
+use gpui_kit::{App, Context, Entity, Subscription, Window};
 
 use crate::{
     app::state::CadenceView,
@@ -8,7 +8,7 @@ use crate::{
 
 /// Coordinates preview state shared by the Themes and Typography pages.
 pub struct AppearancePreviewState {
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
     committed: AppearancePreferences,
     last_observed: AppearancePreferences,
     preview: Option<AppearancePreferences>,

@@ -295,6 +295,7 @@ fn legacy_overlaps_load_and_only_resolving_edits_are_allowed() {
     let first = event(51, category_id, date(2026, 8, 17), 9, 10);
     let second = event(52, category_id, date(2026, 8, 17), 9, 10);
     let snapshot = PersistenceSnapshot {
+        planning: cadence_core::planning::PlanningData::default(),
         settings: Settings::default(),
         preferences: AppPreferences::default(),
         categories: vec![category],

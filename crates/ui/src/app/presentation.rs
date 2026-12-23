@@ -20,7 +20,7 @@ pub(super) struct SurfaceSnapshot {
 #[derive(Clone)]
 pub(super) struct WorkspaceSnapshot {
     pub(super) day: SurfaceSnapshot,
-    pub(super) week: SurfaceSnapshot,
+    pub(super) primary: SurfaceSnapshot,
     pub(super) categories: Vec<Category>,
     pub(super) summary_events: Vec<EventOccurrence>,
     pub(super) conflict_ids: HashSet<crate::domain::OccurrenceId>,
@@ -30,14 +30,17 @@ impl WorkspaceSnapshot {
     pub(super) const fn surface(&self, mode: CalendarViewMode) -> &SurfaceSnapshot {
         match mode {
             CalendarViewMode::Day => &self.day,
-            CalendarViewMode::Week => &self.week,
+            CalendarViewMode::Week => &self.primary,
         }
     }
 }
 
+pub(super) fn local_timezone(settings: &Settings) -> TimeZone {
+    TimeZone::get(settings.time_zone().as_str()).unwrap_or(TimeZone::UTC)
+}
+
 pub(super) fn local_date_time(timestamp: Timestamp, settings: &Settings) -> (Date, Time) {
-    let timezone = TimeZone::get(settings.time_zone().as_str()).unwrap_or(TimeZone::UTC);
-    let zoned = timestamp.to_zoned(timezone);
+    let zoned = timestamp.to_zoned_datetime(local_timezone(settings));
     (zoned.date(), zoned.time())
 }
 

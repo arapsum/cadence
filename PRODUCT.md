@@ -18,9 +18,9 @@ with a timetable that stays readable as events overlap.
 
 ## Product shape
 
-Cadence is a native desktop app built in Rust with GPUI. It presents a
-seven-column week view and a focused day view backed by a shared event model
-with categories, colors, notes, and local wall-clock times.
+Cadence is a native desktop app built in Rust with GPUI. Week, Month,
+Gantt and the focused Day plan share one local event model with categories,
+colors, notes and local wall-clock times.
 
 ## Experience principles
 
@@ -34,13 +34,18 @@ with categories, colors, notes, and local wall-clock times.
 
 ## Current scope
 
-Milestone 3 is a read-only seeded timetable with Day and Week surfaces. It
-includes mode-aware navigation, Today, a single category filter, sticky day
-headers, a fixed time gutter, half-hour grid lines, overlap lanes, event
-selection/tooltips, current-day highlighting, a live current-time line, and
-light/dark theme support. The selected date, filter, and approximate vertical
-scroll position survive mode changes; Day cards can reveal seeded notes when
-there is enough room.
+Cadence opens in Week. Use Week or the focused Day plan to create, move,
+resize or edit scheduled events. Use Month to find a busy date and Gantt
+to compare durations across one or seven days. Agenda searches the displayed
+dates and shows scheduled time per category. All views respect the active
+category filter.
 
-Event creation, editing, deletion, drag/resize, persistence, and recurrence are
-later milestones.
+Timed events fit within a single civil day. All-day events can span dates.
+The task inbox holds work until it is scheduled. Gantt shows milestones,
+dependency warnings and changes from a saved baseline. Saved filters narrow
+the visible plan. The free-time finder still checks hidden commitments and
+can leave a break between events.
+
+Cadence stores events, planning records, reminders and preferences locally.
+Use iCalendar to exchange events and JSON to back up the full timetable.
+The [planning benchmark](docs/PLANNING.md) describes all sixteen additions.

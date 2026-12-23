@@ -1,13 +1,13 @@
-use gpui::{
-    App, Context, Entity, IntoElement, Render, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Subscription, Window, div, prelude::*, px,
-};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     date_picker::{DatePicker, DatePickerEvent, DatePickerState},
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
     select::{Select, SelectItem, SelectState},
+};
+use gpui_kit::{
+    App, Context, Entity, IntoElement, Render, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Subscription, Window, div, prelude::*, px,
 };
 use jiff::civil::{Time, Weekday};
 
@@ -15,7 +15,7 @@ use crate::{
     domain::{
         Category, CategoryId, RecurrenceRule, ReminderOffset, Settings, WeekdaySet, format_time,
     },
-    editor::{EditorMode, FormDraft, FormErrors, chrono_date, jiff_date, time_options},
+    editor::{EditorMode, FormDraft, FormErrors, time_options},
 };
 
 use super::super::style::category_dot;
@@ -108,6 +108,7 @@ impl SelectItem for TimeOption {
 }
 
 pub(in crate::app::editor) struct EventEditor {
+    pub(super) owner: Option<gpui_kit::WeakEntity<super::super::state::CadenceView>>,
     mode: EditorMode,
     initial: FormDraft,
     title: Entity<InputState>,
@@ -165,7 +166,7 @@ fn category_options_for(
 fn repeat_options_for(
     recurrence: Option<RecurrenceRule>,
     weekly_days: WeekdaySet,
-) -> (Vec<RepeatOption>, Option<gpui_component::IndexPath>) {
+) -> (Vec<RepeatOption>, Option<gpui_kit::component::IndexPath>) {
     let options = vec![
         RepeatOption {
             rule: None,
@@ -190,7 +191,7 @@ fn repeat_options_for(
             RecurrenceRule::Weekdays => 2,
             RecurrenceRule::Weekly(_) => 3,
         })
-        .map(gpui_component::IndexPath::new);
+        .map(gpui_kit::component::IndexPath::new);
     (options, index)
 }
 
@@ -258,7 +259,7 @@ const fn weekday_short_name(day: Weekday) -> &'static str {
 
 fn reminder_options_for(
     draft: &FormDraft,
-) -> (Vec<ReminderOption>, Option<gpui_component::IndexPath>) {
+) -> (Vec<ReminderOption>, Option<gpui_kit::component::IndexPath>) {
     let options = [
         None,
         Some(0),
@@ -282,7 +283,7 @@ fn reminder_options_for(
     let index = options
         .iter()
         .position(|option| option.reminder == draft.reminder)
-        .map(gpui_component::IndexPath::new);
+        .map(gpui_kit::component::IndexPath::new);
     (options, index)
 }
 
@@ -306,8 +307,11 @@ impl EventEditor {
                 .default_value(draft.notes.clone())
         });
         let date = cx.new(|cx| {
-            let mut state = DatePickerState::new(window, cx).date_format("%B %-d, %Y");
-            state.set_date(chrono_date(draft.date), window, cx);
+            let mut state = DatePickerState::new(window, cx)
+                .first_day_of_week(settings.week_starts_on().weekday())
+                .time_zone(super::super::presentation::local_timezone(settings))
+                .date_format("%B %-d, %Y");
+            state.set_date(draft.date, window, cx);
             state
         });
         let all_time_options = time_options_for(draft, settings);
@@ -316,11 +320,11 @@ impl EventEditor {
         let start_index = start_options
             .iter()
             .position(|option| option.time == draft.start_time)
-            .map(gpui_component::IndexPath::new);
+            .map(gpui_kit::component::IndexPath::new);
         let end_index = end_options
             .iter()
             .position(|option| option.time == draft.end_time)
-            .map(gpui_component::IndexPath::new);
+            .map(gpui_kit::component::IndexPath::new);
         let (category_options, category_index) = category_options_for(categories, draft);
 
         let start_time = cx.new(|cx| SelectState::new(start_options, start_index, window, cx));
@@ -328,7 +332,7 @@ impl EventEditor {
         let category = cx.new(|cx| {
             SelectState::new(
                 category_options,
-                category_index.map(gpui_component::IndexPath::new),
+                category_index.map(gpui_kit::component::IndexPath::new),
                 window,
                 cx,
             )
@@ -341,12 +345,16 @@ impl EventEditor {
         let reminder = cx.new(|cx| SelectState::new(reminder_options, reminder_index, window, cx));
         let ends_enabled = draft.ends_on.is_some();
         let ends_on = cx.new(|cx| {
-            let mut state = DatePickerState::new(window, cx).date_format("%B %-d, %Y");
-            state.set_date(chrono_date(draft.ends_on.unwrap_or(draft.date)), window, cx);
+            let mut state = DatePickerState::new(window, cx)
+                .first_day_of_week(settings.week_starts_on().weekday())
+                .time_zone(super::super::presentation::local_timezone(settings))
+                .date_format("%B %-d, %Y");
+            state.set_date(draft.ends_on.unwrap_or(draft.date), window, cx);
             state
         });
 
         Self {
+            owner: None,
             mode,
             initial: draft.clone(),
             title,
@@ -404,11 +412,15 @@ impl EventEditor {
         self.subscriptions.push(cx.subscribe_in(
             &start_time,
             window,
-            |this, _, event: &gpui_component::select::SelectEvent<Vec<TimeOption>>, window, cx| {
+            |this,
+             _,
+             event: &gpui_kit::component::select::SelectEvent<Vec<TimeOption>>,
+             window,
+             cx| {
                 this.errors.start_time = None;
                 this.errors.end_time = None;
                 this.errors.conflict = None;
-                if let gpui_component::select::SelectEvent::Confirm(Some(start_time)) = event {
+                if let gpui_kit::component::select::SelectEvent::Confirm(Some(start_time)) = event {
                     this.update_end_time_options(*start_time, window, cx);
                 }
                 cx.notify();
@@ -417,7 +429,7 @@ impl EventEditor {
         let end_time = self.end_time.clone();
         self.subscriptions.push(cx.subscribe(
             &end_time,
-            |this, _, _: &gpui_component::select::SelectEvent<Vec<TimeOption>>, cx| {
+            |this, _, _: &gpui_kit::component::select::SelectEvent<Vec<TimeOption>>, cx| {
                 this.errors.end_time = None;
                 this.errors.conflict = None;
                 cx.notify();
@@ -426,7 +438,7 @@ impl EventEditor {
         let category = self.category.clone();
         self.subscriptions.push(cx.subscribe(
             &category,
-            |this, _, _: &gpui_component::select::SelectEvent<Vec<CategoryOption>>, cx| {
+            |this, _, _: &gpui_kit::component::select::SelectEvent<Vec<CategoryOption>>, cx| {
                 this.errors.category = None;
                 cx.notify();
             },
@@ -434,7 +446,7 @@ impl EventEditor {
         let repeat = self.repeat.clone();
         self.subscriptions.push(cx.subscribe(
             &repeat,
-            |this, _, _: &gpui_component::select::SelectEvent<Vec<RepeatOption>>, cx| {
+            |this, _, _: &gpui_kit::component::select::SelectEvent<Vec<RepeatOption>>, cx| {
                 cx.notify();
                 this.errors.recurrence = None;
                 this.errors.conflict = None;
@@ -443,7 +455,7 @@ impl EventEditor {
         let reminder = self.reminder.clone();
         self.subscriptions.push(cx.subscribe(
             &reminder,
-            |_, _, _: &gpui_component::select::SelectEvent<Vec<ReminderOption>>, cx| {
+            |_, _, _: &gpui_kit::component::select::SelectEvent<Vec<ReminderOption>>, cx| {
                 cx.notify();
             },
         ));
@@ -460,12 +472,7 @@ impl EventEditor {
         FormDraft {
             title: self.title.read(cx).value().to_string(),
             notes: self.notes.read(cx).value().to_string(),
-            date: self
-                .date
-                .read(cx)
-                .date()
-                .start()
-                .map_or(self.initial.date, jiff_date),
+            date: self.selected_date(cx),
             start_time: self
                 .start_time
                 .read(cx)
@@ -494,7 +501,7 @@ impl EventEditor {
                     .read(cx)
                     .date()
                     .start()
-                    .map_or(self.initial.date, jiff_date)
+                    .unwrap_or(self.initial.date)
             }),
             reminder: self.reminder.read(cx).selected_value().copied().flatten(),
         }
@@ -539,7 +546,7 @@ impl EventEditor {
             .read(cx)
             .date()
             .start()
-            .map_or(self.initial.date, jiff_date)
+            .unwrap_or(self.initial.date)
     }
 
     fn refresh_repeat_options(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -558,7 +565,7 @@ impl EventEditor {
             self.reveal_end_date = true;
             self.ends_on.update(cx, |date, cx| {
                 date.set_date(
-                    chrono_date(self.initial.ends_on.unwrap_or(self.initial.date)),
+                    self.initial.ends_on.unwrap_or(self.initial.date),
                     window,
                     cx,
                 );
@@ -590,7 +597,7 @@ pub(in crate::app::editor) fn end_time_options_after(
 }
 
 impl EventEditor {
-    fn weekday_buttons(&self, cx: &Context<'_, Self>) -> Vec<gpui::AnyElement> {
+    fn weekday_buttons(&self, cx: &Context<'_, Self>) -> Vec<gpui_kit::AnyElement> {
         let owner = cx.entity().downgrade();
         [
             (Weekday::Monday, "M"),
@@ -622,7 +629,7 @@ impl EventEditor {
     fn repeat_fields(
         &self,
         errors: FormErrors,
-        weekday_buttons: Vec<gpui::AnyElement>,
+        weekday_buttons: Vec<gpui_kit::AnyElement>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let selected_repeat = self.repeat.read(cx).selected_value().copied().flatten();
@@ -676,6 +683,34 @@ impl EventEditor {
                 )
             })
         })
+    }
+}
+
+impl EventEditor {
+    fn buffer_notice(&self, cx: &App) -> Option<String> {
+        use crate::store::TimetableRepository as _;
+        let owner = self.owner.as_ref()?.upgrade()?;
+        let repo = &owner.read(cx).repository;
+        let buffer = repo.planning().buffer_minutes;
+        if buffer == 0 {
+            return None;
+        }
+        let draft = self.form(cx);
+        if draft.end_time <= draft.start_time {
+            return None;
+        }
+        let range = crate::domain::DateRange::day(draft.date).ok()?;
+        let events = repo.occurrences(range).ok()?;
+        let short = events.iter().any(|event| {
+            !matches!(self.mode, EditorMode::Edit(id) if id == event.id())
+                && cadence_core::planning::availability::short_buffer(
+                    event,
+                    draft.start_time,
+                    draft.end_time,
+                    buffer,
+                )
+        });
+        short.then(|| format!("This date leaves less than your {buffer}-minute buffer. Adjust the times or save anyway."))
     }
 }
 
@@ -734,11 +769,20 @@ impl Render for EventEditor {
                         errors.end_time,
                     )),
             )
+            .when_some(self.buffer_notice(cx), |this, message| {
+                this.child(
+                    div()
+                        .debug_selector(|| "buffer-notice".into())
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(message),
+                )
+            })
             .when_some(errors.conflict, |this, error| {
                 this.child(
                     div()
                         .text_xs()
-                        .text_color(gpui::rgb(0x00D9_304F))
+                        .text_color(gpui_kit::rgb(0x00D9_304F))
                         .child(error),
                 )
             })
@@ -778,7 +822,7 @@ fn field<E: IntoElement>(label: &'static str, input: E, error: Option<String>) -
             this.child(
                 div()
                     .text_xs()
-                    .text_color(gpui::rgb(0x00D9_304F))
+                    .text_color(gpui_kit::rgb(0x00D9_304F))
                     .child(error),
             )
         })
@@ -865,7 +909,7 @@ mod tests {
         let (options, index) = repeat_options_for(Some(RecurrenceRule::Weekly(selected)), updated);
         let option = options.get(3).expect("weekly option is present");
 
-        assert_eq!(index, Some(gpui_component::IndexPath::new(3)));
+        assert_eq!(index, Some(gpui_kit::component::IndexPath::new(3)));
         assert_eq!(option.rule, Some(RecurrenceRule::Weekly(updated)));
         assert_eq!(option.label.to_string(), "Weekly on Wednesday");
     }

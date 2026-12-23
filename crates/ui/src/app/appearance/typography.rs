@@ -1,12 +1,12 @@
-use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Hsla, IntoElement, ListAlignment,
-    ListState, Render, Subscription, Window, div, list, prelude::*, px,
-};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
     scroll::ScrollableElement as _,
+};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, FocusHandle, Hsla, IntoElement, ListAlignment,
+    ListState, Render, Subscription, Window, div, list, prelude::*, px,
 };
 
 use crate::{app::state::CadenceView, store::AppearancePreferences};
@@ -25,7 +25,7 @@ fn font_options(cx: &App) -> Vec<String> {
 
 /// Browse installed font families and preview typography changes globally.
 pub struct TypographyBrowser {
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
     preview: Entity<AppearancePreviewState>,
     search: Entity<InputState>,
     fonts: Vec<String>,
@@ -266,7 +266,7 @@ fn render_font_row(
     interactive: bool,
     preview: &Entity<AppearancePreviewState>,
     focus: &FocusHandle,
-    _browser: gpui::WeakEntity<TypographyBrowser>,
+    _browser: gpui_kit::WeakEntity<TypographyBrowser>,
     cx: &App,
 ) -> impl IntoElement {
     let selected = appearance.font_family == family;

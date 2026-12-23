@@ -468,7 +468,7 @@ const fn recurrence_mask(rule: RecurrenceRule) -> u8 {
     }
 }
 
-fn weekday_bit(day: Weekday) -> u8 {
+const fn weekday_bit(day: Weekday) -> u8 {
     1 << day.to_monday_zero_offset()
 }
 

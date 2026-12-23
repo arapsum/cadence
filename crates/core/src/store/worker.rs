@@ -8,26 +8,20 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use super::backup::{read_backup, serialize_backup};
+use super::{PersistenceSnapshot, SqliteRepository, StorageError, ValidatedBackup};
 use async_channel::{Receiver, Sender};
-use jiff::Timestamp;
-use serde::Serialize;
-
-use super::{PersistenceSnapshot, SqliteRepository, StorageError};
 
 /// Snapshot returned by the storage worker.
 pub type StorageSnapshot = PersistenceSnapshot;
 
-/// Versioned, human-readable backup envelope.
-#[derive(Debug, Serialize)]
-pub struct BackupFile {
-    /// Backup format version.
-    pub format_version: u32,
-    /// Cadence application version that produced the file.
-    pub application_version: &'static str,
-    /// UTC export timestamp.
-    pub exported_at: String,
-    /// Persisted timetable data.
-    pub data: PersistenceSnapshot,
+/// Result of a committed restore, including the preserved previous timetable.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct RestoreResult {
+    /// The newly committed timetable.
+    pub snapshot: StorageSnapshot,
+    /// JSON backup of the complete state immediately before the restore.
+    pub previous_backup_path: PathBuf,
 }
 
 enum Command {
@@ -44,6 +38,14 @@ enum Command {
     ExportToPath {
         path: PathBuf,
         reply: Sender<Result<(), StorageError>>,
+    },
+    PreviewBackup {
+        path: PathBuf,
+        reply: Sender<Result<ValidatedBackup, StorageError>>,
+    },
+    RestoreBackup {
+        backup: Box<ValidatedBackup>,
+        reply: Sender<Result<RestoreResult, StorageError>>,
     },
     ArchiveAndStartFresh {
         reply: Sender<Result<StorageSnapshot, StorageError>>,
@@ -140,6 +142,37 @@ impl StorageClient {
         receiver
     }
 
+    /// Reads and validates a backup on the worker without changing the timetable.
+    #[must_use]
+    pub fn preview_backup(
+        &self,
+        path: impl Into<PathBuf>,
+    ) -> Receiver<Result<ValidatedBackup, StorageError>> {
+        let (reply, receiver) = async_channel::bounded(1);
+        self.send(Command::PreviewBackup {
+            path: path.into(),
+            reply,
+        });
+        receiver
+    }
+
+    /// Backs up the current timetable, then replaces it in one transaction.
+    ///
+    /// Restores exactly the data that was previewed, even if the source file changes.
+    /// A failed safety-backup write or database transaction leaves the timetable intact.
+    #[must_use]
+    pub fn restore_backup(
+        &self,
+        backup: ValidatedBackup,
+    ) -> Receiver<Result<RestoreResult, StorageError>> {
+        let (reply, receiver) = async_channel::bounded(1);
+        self.send(Command::RestoreBackup {
+            backup: Box::new(backup),
+            reply,
+        });
+        receiver
+    }
+
     /// Archives the unreadable database and initializes a new one.
     #[must_use]
     pub fn archive_and_start_fresh(&self) -> Receiver<Result<StorageSnapshot, StorageError>> {
@@ -183,6 +216,14 @@ fn run_worker(path: &Path, receiver: &Receiver<Command>) {
                     .and_then(|contents| write_backup_atomically(&destination, &contents));
                 let _ = reply.send_blocking(result);
             }
+            Command::PreviewBackup { path, reply } => {
+                let _ = reply.send_blocking(read_backup(&path));
+            }
+            Command::RestoreBackup { backup, reply } => {
+                let result = repository_for(path, &mut repository)
+                    .and_then(|repository| restore_backup(path, repository, &backup));
+                let _ = reply.send_blocking(result);
+            }
             Command::ArchiveAndStartFresh { reply } => {
                 let result = archive_and_start_fresh(path, &mut repository);
                 let _ = reply.send_blocking(result);
@@ -191,14 +232,22 @@ fn run_worker(path: &Path, receiver: &Receiver<Command>) {
     }
 }
 
-fn serialize_backup(data: StorageSnapshot) -> Result<String, StorageError> {
-    serde_json::to_string_pretty(&BackupFile {
-        format_version: 4,
-        application_version: env!("CARGO_PKG_VERSION"),
-        exported_at: Timestamp::now().to_string(),
-        data,
+fn restore_backup(
+    path: &Path,
+    repository: &mut SqliteRepository,
+    backup: &ValidatedBackup,
+) -> Result<RestoreResult, StorageError> {
+    let previous = serialize_backup(repository.load_snapshot()?)?;
+    let previous_backup_path = path.with_file_name(format!(
+        "cadence-before-restore-{}.json",
+        uuid::Uuid::now_v7()
+    ));
+    write_backup_atomically(&previous_backup_path, &previous)?;
+    repository.replace_snapshot(backup.snapshot())?;
+    Ok(RestoreResult {
+        snapshot: backup.snapshot().clone(),
+        previous_backup_path,
     })
-    .map_err(|error| StorageError::Io(error.to_string()))
 }
 
 fn write_backup_atomically(path: &Path, contents: &str) -> Result<(), StorageError> {
@@ -216,7 +265,16 @@ fn write_backup_atomically(path: &Path, contents: &str) -> Result<(), StorageErr
             .map_err(|error| StorageError::Io(error.to_string()))?;
         file.sync_all()
             .map_err(|error| StorageError::Io(error.to_string()))?;
-        fs::rename(&temporary, path).map_err(|error| StorageError::Io(error.to_string()))
+        fs::rename(&temporary, path).map_err(|error| StorageError::Io(error.to_string()))?;
+        #[cfg(unix)]
+        fs::File::open(
+            path.parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new(".")),
+        )
+        .and_then(|directory| directory.sync_all())
+        .map_err(|error| StorageError::Io(error.to_string()))?;
+        Ok(())
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temporary);

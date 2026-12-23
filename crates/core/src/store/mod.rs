@@ -1,3 +1,4 @@
+mod backup;
 mod memory;
 mod sqlite;
 mod worker;
@@ -8,9 +9,10 @@ use crate::domain::{
     expand_series,
 };
 
+pub use backup::{BACKUP_FORMAT_VERSION, MAX_BACKUP_BYTES, ValidatedBackup};
 pub use memory::{InMemoryRepository, default_categories, seed_sample_week};
 pub use sqlite::{SqliteRepository, StorageError, data_directory, database_path};
-pub use worker::{StorageClient, StorageSnapshot};
+pub use worker::{RestoreResult, StorageClient, StorageSnapshot};
 
 /// Preferences restored when Cadence starts.
 #[derive(Debug, Clone, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -120,6 +122,9 @@ pub enum CalendarViewModePreference {
 /// Complete persisted application state used by the worker and backup format.
 #[derive(Debug, Clone, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct PersistenceSnapshot {
+    /// Older JSON backups predate the planning records.
+    #[serde(default)]
+    pub planning: crate::planning::PlanningData,
     /// Calendar settings.
     pub settings: Settings,
     /// Startup mode and category filter.
@@ -526,6 +531,7 @@ pub trait TimetableRepository {
     /// - Any persisted table cannot be read.
     fn snapshot(&self) -> Result<PersistenceSnapshot, RepositoryError> {
         Ok(PersistenceSnapshot {
+            planning: crate::planning::PlanningData::default(),
             settings: self.settings()?,
             preferences: self.preferences()?,
             categories: self.categories()?,

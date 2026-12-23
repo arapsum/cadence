@@ -15,6 +15,15 @@ and time scale while giving one day enough width for detail and editing.
 The first release should be a dependable personal planning tool, not a complete
 Google Calendar replacement.
 
+## Planning work after M11
+
+The development build implements all [sixteen planning features](docs/PLANNING.md).
+They cover Month and Gantt views, date navigation, Agenda search and totals,
+multi-day events, task scheduling, milestones, dependencies, baselines, free
+time, buffers, saved filters and iCalendar exchange. See the [user guide](docs/USER_GUIDE.md)
+for workflows and limits. The original milestones below record the scope
+at each stage.
+
 ## Scope
 
 ### MVP
@@ -59,7 +68,7 @@ the architecture before the basic timetable is useful.
 
 - Use [GPUI](https://gpui.rs/) for the application shell, rendering, focus,
   actions, and key bindings.
-- Use [GPUI Component](https://longbridge.github.io/gpui-component/) for standard
+- Use [GPUI Kit](https://github.com/longbridge/gpui-kit) for standard
   controls and visual tokens: `Root`, `Button`, `Select`/`Combobox`, `Input`,
   `DatePicker`/`Calendar`, `Dialog` or `Sheet`, `Popover`, `Menu`, `Notification`,
   `Tooltip`, and scrolling primitives.
@@ -75,10 +84,10 @@ and let the GPUI view entities coordinate interaction state.
 
 ### Dependency policy
 
-GPUI and GPUI Component move together and their documentation currently shows
-both published-crate and Git dependency setups. Milestone 0 must prove a matching
-pair on the target platform, then pin exact versions or Git revisions. Do not
-track an unpinned branch after the spike.
+Cadence pins GPUI Kit 1.1.0 and selects its official GPUI 0.3.0 backend
+through the gpui-pre feature. Commit the resolved crates.io versions in
+Cargo.lock and verify that the Linux build still uses a single GPUI runtime
+and the Wayland backend when updating Kit.
 
 ### Current workspace layout
 

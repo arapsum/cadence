@@ -10,6 +10,17 @@ pub enum WeekStart {
     Monday,
 }
 
+impl WeekStart {
+    /// The first weekday of a displayed calendar row.
+    #[must_use]
+    pub const fn weekday(self) -> jiff::civil::Weekday {
+        match self {
+            Self::Sunday => jiff::civil::Weekday::Sunday,
+            Self::Monday => jiff::civil::Weekday::Monday,
+        }
+    }
+}
+
 /// Clock representation used by calendar labels.
 #[derive(Debug, Clone, Copy, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub enum ClockFormat {

@@ -1,6 +1,5 @@
 //! UI-independent event editor behavior.
 
-use chrono::Datelike as _;
 use jiff::civil::{Date, Time};
 
 use crate::domain::{
@@ -263,55 +262,6 @@ pub fn time_options(snap_minutes: u16, preferred_start: Time, extra: &[Time]) ->
     options
 }
 
-/// Converts a Jiff civil date to the Chrono date used by GPUI Component.
-///
-/// # Parameters
-///
-/// - `date`: Jiff civil date to convert.
-///
-/// # Returns
-///
-/// The equivalent Chrono `NaiveDate`.
-///
-/// # Panics
-///
-/// Panics when:
-///
-/// - A valid Jiff date cannot be represented by Chrono.
-#[must_use]
-pub fn chrono_date(date: Date) -> chrono::NaiveDate {
-    chrono::NaiveDate::from_ymd_opt(
-        i32::from(date.year()),
-        u32::try_from(date.month()).expect("valid Jiff month fits u32"),
-        u32::try_from(date.day()).expect("valid Jiff day fits u32"),
-    )
-    .expect("valid Jiff date converts to a valid Chrono date")
-}
-
-/// Converts a Chrono date from GPUI Component back to a Jiff civil date.
-///
-/// # Parameters
-///
-/// - `date`: Chrono `NaiveDate` to convert.
-///
-/// # Returns
-///
-/// The equivalent Jiff civil date.
-///
-/// # Panics
-///
-/// Panics when:
-///
-/// - A Chrono date component cannot fit Jiff's supported fields.
-#[must_use]
-pub fn jiff_date(date: chrono::NaiveDate) -> Date {
-    Date::constant(
-        i16::try_from(date.year()).expect("chrono year fits in i16"),
-        i8::try_from(date.month()).expect("chrono month fits in i8"),
-        i8::try_from(date.day()).expect("chrono day fits in i8"),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -403,11 +353,5 @@ mod tests {
         assert_eq!(options.first(), Some(&Time::constant(7, 0, 0, 0)));
         assert_eq!(options[16], Time::constant(23, 0, 0, 0));
         assert_eq!(options[17], Time::constant(0, 0, 0, 0));
-    }
-
-    #[test]
-    fn chrono_round_trip_preserves_leap_day() {
-        let date = Date::constant(2028, 2, 29);
-        assert_eq!(jiff_date(chrono_date(date)), date);
     }
 }

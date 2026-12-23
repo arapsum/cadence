@@ -1,10 +1,10 @@
 use std::{cell::RefCell, fs, rc::Rc};
 
-use gpui::{
-    AppContext as _, Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase,
+use gpui_kit::component::Root;
+use gpui_kit::{
+    AppContext as _, Entity, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
     point, px,
 };
-use gpui_component::Root;
 use jiff::{
     Timestamp,
     civil::{Date, Time},
@@ -53,25 +53,33 @@ fn end_time_options_begin_at_the_next_available_slot() {
 
 fn assert_dirty_event_form_can_be_discarded(
     calendar: &Entity<CadenceView>,
-    cx: &mut gpui::VisualTestContext,
+    cx: &mut gpui_kit::VisualTestContext,
 ) {
     let before = calendar.read_with(cx, |view, _| view.repository.snapshot().unwrap());
     cx.simulate_input("Unsaved");
     cx.simulate_keystrokes("escape");
     cx.update(|window, app| window.draw(app).clear(app));
-    assert!(cx.update(gpui_component::WindowExt::has_active_dialog));
-    cx.simulate_keystrokes("enter");
+    assert!(cx.update(gpui_kit::component::WindowExt::has_active_dialog));
+    assert!(
+        cx.debug_bounds("dialog-1").is_some(),
+        "dirty cancel opens a confirmation"
+    );
+    // Explicitly invoke Discard. Kit can initially focus Keep editing.
+    cx.update(|window, app| {
+        use gpui_kit::test::TestWindowExt as _;
+        assert_eq!(window.find("ok").label(), Some("Discard"));
+        window.click("ok", app);
+    });
     cx.update(|window, app| window.draw(app).clear(app));
-    assert!(!cx.update(gpui_component::WindowExt::has_active_dialog));
+    assert!(!cx.update(gpui_kit::component::WindowExt::has_active_dialog));
     assert_eq!(
         calendar.read_with(cx, |view, _| view.repository.snapshot().unwrap()),
         before
     );
 }
 
-fn assert_event_editor_dialog_is_rendered(cx: &mut gpui::VisualTestContext) {
-    assert!(cx.update(gpui_component::WindowExt::has_active_dialog));
-    assert!(cx.update(|window, app| Root::render_dialog_layer(window, app).is_some()));
+fn assert_event_editor_dialog_is_rendered(cx: &mut gpui_kit::VisualTestContext) {
+    assert!(cx.update(gpui_kit::component::WindowExt::has_active_dialog));
     cx.update(|window, app| window.draw(app).clear(app));
     assert!(cx.debug_bounds("event-editor-form").is_some());
 }
@@ -80,7 +88,7 @@ fn assert_inspector_actions_are_non_mutating(
     calendar: &Entity<CadenceView>,
     event_id: OccurrenceId,
     event_date: Date,
-    cx: &mut gpui::VisualTestContext,
+    cx: &mut gpui_kit::VisualTestContext,
 ) {
     calendar.update_in(cx, |view, window, app| {
         view.inspect_event(event_id, event_date, window, app);
@@ -98,7 +106,7 @@ fn assert_inspector_actions_are_non_mutating(
         calendar.read_with(cx, |view, _| view.repository.snapshot().unwrap()),
         before
     );
-    cx.update(gpui_component::WindowExt::close_all_dialogs);
+    cx.update(gpui_kit::component::WindowExt::close_all_dialogs);
 
     calendar.update_in(cx, |view, window, app| {
         view.inspect_event(event_id, event_date, window, app);
@@ -109,7 +117,7 @@ fn assert_inspector_actions_are_non_mutating(
         .expect("delete action was rendered");
     cx.simulate_click(delete.center(), Modifiers::none());
     cx.update(|window, app| window.draw(app).clear(app));
-    assert!(cx.update(gpui_component::WindowExt::has_active_dialog));
+    assert!(cx.update(gpui_kit::component::WindowExt::has_active_dialog));
     cx.simulate_keystrokes("escape");
     cx.update(|window, app| window.draw(app).clear(app));
     assert!(cx.debug_bounds("event-inspector-details").is_some());
@@ -117,12 +125,12 @@ fn assert_inspector_actions_are_non_mutating(
         calendar.read_with(cx, |view, _| view.repository.snapshot().unwrap()),
         before
     );
-    cx.update(gpui_component::WindowExt::close_all_dialogs);
+    cx.update(gpui_kit::component::WindowExt::close_all_dialogs);
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn dirty_event_form_discard_preserves_snapshot(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -140,16 +148,16 @@ fn dirty_event_form_discard_preserves_snapshot(cx: &mut TestAppContext) {
         .debug_bounds("new-event")
         .expect("new event button was rendered");
     cx.simulate_click(new_event.center(), Modifiers::none());
-    assert!(cx.update(gpui_component::WindowExt::has_active_dialog));
+    assert!(cx.update(gpui_kit::component::WindowExt::has_active_dialog));
     cx.update(|window, app| window.draw(app).clear(app));
     assert!(cx.debug_bounds("event-editor-form").is_some());
 
     assert_dirty_event_form_can_be_discarded(&calendar, cx);
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn inspector_actions_preserve_snapshot_when_cancelled(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -175,9 +183,9 @@ fn inspector_actions_preserve_snapshot_when_cancelled(cx: &mut TestAppContext) {
     assert_inspector_actions_are_non_mutating(&calendar, event_id, event_date, cx);
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn event_entry_points_render_their_dialogs(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -196,19 +204,17 @@ fn event_entry_points_render_their_dialogs(cx: &mut TestAppContext) {
         .expect("new event button was rendered");
     cx.simulate_click(new_event.center(), Modifiers::none());
 
-    assert!(cx.update(gpui_component::WindowExt::has_active_dialog));
-    assert!(cx.update(|window, app| Root::render_dialog_layer(window, app).is_some()));
+    assert!(cx.update(gpui_kit::component::WindowExt::has_active_dialog));
     cx.update(|window, app| window.draw(app).clear(app));
     assert!(cx.debug_bounds("event-editor-form").is_some());
 
-    cx.update(gpui_component::WindowExt::close_all_dialogs);
+    cx.update(gpui_kit::component::WindowExt::close_all_dialogs);
     calendar.update_in(cx, |_, window, app| {
         CadenceView::open_about(window, app);
     });
-    assert!(cx.update(gpui_component::WindowExt::has_active_dialog));
-    assert!(cx.update(|window, app| Root::render_dialog_layer(window, app).is_some()));
+    assert!(cx.update(gpui_kit::component::WindowExt::has_active_dialog));
 
-    cx.update(gpui_component::WindowExt::close_all_dialogs);
+    cx.update(gpui_kit::component::WindowExt::close_all_dialogs);
 
     let recurring_draft = calendar.read_with(cx, |view, _| {
         let event = view
@@ -227,11 +233,12 @@ fn event_entry_points_render_their_dialogs(cx: &mut TestAppContext) {
     let form = cx
         .debug_bounds("event-editor-form")
         .expect("recurring event form was rendered");
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: form.center(),
         delta: ScrollDelta::Pixels(point(px(0.0), px(-1_000.0))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
+        source: gpui_kit::ScrollSource::Pointer,
     });
     cx.update(|window, app| window.draw(app).clear(app));
     let toggle_end_date = cx
@@ -252,9 +259,9 @@ fn event_entry_points_render_their_dialogs(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn half_hour_slot_opens_editor(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -276,16 +283,16 @@ fn half_hour_slot_opens_editor(cx: &mut TestAppContext) {
         .debug_bounds("week-half-hour-slot")
         .expect("the first buffered date should expose a free half-hour slot");
     cx.simulate_click(slot.center(), Modifiers::none());
-    assert!(cx.update(gpui_component::WindowExt::has_active_dialog));
+    assert!(cx.update(gpui_kit::component::WindowExt::has_active_dialog));
     cx.update(|window, app| window.draw(app).clear(app));
     assert!(cx.debug_bounds("event-editor-form").is_some());
 
-    cx.update(gpui_component::WindowExt::close_all_dialogs);
+    cx.update(gpui_kit::component::WindowExt::close_all_dialogs);
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn settings_entry_point_opens_one_separate_window(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
     cx.update(settings_window::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
@@ -312,7 +319,7 @@ fn settings_entry_point_opens_one_separate_window(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(cx.read(|app| app.windows().len()), 2);
-    assert!(!cx.update(gpui_component::WindowExt::has_active_dialog));
+    assert!(!cx.update(gpui_kit::component::WindowExt::has_active_dialog));
 
     calendar.update_in(cx, |_, window, app| {
         CadenceView::open_settings(window, app);
@@ -344,9 +351,9 @@ fn settings_entry_point_opens_one_separate_window(cx: &mut TestAppContext) {
     assert_eq!(cx.read(|app| app.windows().len()), 0);
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn bulk_selection_tracks_visible_occurrences(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -414,9 +421,9 @@ fn bulk_selection_tracks_visible_occurrences(cx: &mut TestAppContext) {
     assert!(!calendar.read_with(cx, |view, _| view.is_bulk_selecting()));
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn day_plan_event_selection_remains_available(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -495,8 +502,8 @@ fn day_plan_event_selection_remains_available(cx: &mut TestAppContext) {
 fn make_editor(
     view: &CadenceView,
     draft: &FormDraft,
-    window: &mut gpui::Window,
-    app: &mut gpui::App,
+    window: &mut gpui_kit::Window,
+    app: &mut gpui_kit::App,
 ) -> Entity<EventEditor> {
     let categories = view.repository.categories().unwrap();
     let settings = view.settings.clone();
@@ -512,9 +519,9 @@ fn make_editor(
     })
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn editor_commit_records_a_valid_form(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -570,11 +577,11 @@ fn editor_commit_records_a_valid_form(cx: &mut TestAppContext) {
     }));
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn editor_rejects_overlap_without_mutating_snapshot_and_accepts_adjacent_event(
     cx: &mut TestAppContext,
 ) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -773,9 +780,9 @@ fn apply_following_edit_and_assert(
     successor_id
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn following_recurring_edit_keeps_predecessor_history_intact(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -811,9 +818,9 @@ fn following_recurring_edit_keeps_predecessor_history_intact(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[gpui_kit::test]
 fn deleting_one_recurring_occurrence_is_reversible_through_history(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
+    cx.update(gpui_kit::component::init);
 
     let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
     let captured_calendar = Rc::clone(&calendar);
@@ -876,13 +883,12 @@ fn deleting_one_recurring_occurrence_is_reversible_through_history(cx: &mut Test
     });
     cx.cx.run_until_parked();
     calendar.read_with(cx, |view, _| {
-        assert!(
+        assert_eq!(
             view.repository
-                .occurrences(
-                    DateRange::new(original_date, original_date.tomorrow().unwrap()).unwrap()
-                )
+                .occurrences(DateRange::day(original_date).unwrap())
                 .unwrap()
-                .is_empty()
+                .len(),
+            0
         );
         assert!(
             view.history.can_undo(),
@@ -902,14 +908,12 @@ fn deleting_one_recurring_occurrence_is_reversible_through_history(cx: &mut Test
             before,
             "undo should restore the deleted occurrence and exception state"
         );
-        assert!(
-            !view
-                .repository
-                .occurrences(
-                    DateRange::new(original_date, original_date.tomorrow().unwrap()).unwrap()
-                )
+        assert_eq!(
+            view.repository
+                .occurrences(DateRange::day(original_date).unwrap())
                 .unwrap()
-                .is_empty()
+                .len(),
+            1
         );
     });
 

@@ -1,14 +1,14 @@
-use gpui::{
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, IconName, InteractiveElementExt as _, Sizable as _, StyledExt as _,
+    h_flex,
+};
+use gpui_kit::{
     AnyElement, App, Context, Decorations, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, Render, RenderOnce, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, WindowControlArea, div, prelude::FluentBuilder as _, px,
 };
-use gpui_component::{
-    ActiveTheme as _, Icon, IconName, InteractiveElementExt as _, Sizable as _, StyledExt as _,
-    h_flex,
-};
 
-const TITLE_BAR_HEIGHT: gpui::Pixels = px(32.);
+const TITLE_BAR_HEIGHT: gpui_kit::Pixels = px(32.);
 
 /// Determines what the title-bar close control does for a window.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -26,7 +26,7 @@ pub struct CadenceTitleBar {
     title: SharedString,
     leading: Option<AnyElement>,
     controls: Option<AnyElement>,
-    brand_width: gpui::Pixels,
+    brand_width: gpui_kit::Pixels,
     close_behavior: WindowCloseBehavior,
 }
 
@@ -185,7 +185,7 @@ impl RenderOnce for WindowControl {
 
         div()
             .id(kind.id())
-            .role(gpui::Role::Button)
+            .role(gpui_kit::Role::Button)
             .aria_label(kind.label())
             .group("window-control")
             .flex()
@@ -389,6 +389,6 @@ impl RenderOnce for CadenceTitleBar {
     }
 }
 
-fn left_padding<T: gpui_component::StyledExt>(style: T) -> T {
+fn left_padding<T: gpui_kit::component::StyledExt>(style: T) -> T {
     style.pl_3()
 }

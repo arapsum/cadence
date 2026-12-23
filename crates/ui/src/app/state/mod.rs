@@ -1,18 +1,21 @@
+mod backup;
 mod calendar;
 mod lifecycle;
 mod manipulation;
 mod persistence;
+mod planning;
 mod selection;
 mod viewport;
 
+pub(in crate::app) use backup::BackupOperation;
 pub(in crate::app) use persistence::{HistoryEffect, PersistenceState};
 pub(in crate::app) use selection::EventSelection;
 pub(in crate::app) use viewport::{RollbackViewState, ScrollInitialization, WEEK_VISIBLE_DAYS};
 
 use std::{collections::HashMap, path::PathBuf};
 
-use gpui::{Entity, FocusHandle, Subscription, Task};
-use gpui_component::select::SelectState;
+use gpui_kit::component::select::SelectState;
+use gpui_kit::{Entity, FocusHandle, Subscription, Task};
 use jiff::Timestamp;
 
 use crate::{
@@ -38,7 +41,8 @@ pub(super) struct CadenceView {
     storage_task: Option<Task<()>>,
     #[cfg_attr(test, allow(dead_code))]
     pending_write_task: Option<Task<()>>,
-    export_task: Option<Task<()>>,
+    backup_task: Option<Task<()>>,
+    pub(super) backup_operation: BackupOperation,
     clock_task: Option<Task<()>>,
     pub(super) manipulation: Option<Manipulation>,
     manipulation_rollback: Option<RollbackViewState>,
@@ -46,8 +50,13 @@ pub(super) struct CadenceView {
     pub(super) event_selection: EventSelection,
     pub(super) settings: Settings,
     pub(super) state: CalendarState,
+    pub(super) task_ui: super::tasks::TaskUi,
+    pub(super) workspace: super::workspace::WorkspaceMode,
+    pub(super) month_focus: super::month::MonthFocus,
+    pub(super) gantt_scale: super::gantt::GanttScale,
     pub(super) day_plan_open: bool,
     pub(super) day_plan_focus: FocusHandle,
+    pub(super) calendar_focus: FocusHandle,
     pub(super) week_viewport_focus: FocusHandle,
     pub(super) day_plan_previous_focus: Option<FocusHandle>,
     pub(super) category_filter: Entity<SelectState<Vec<FilterOption>>>,

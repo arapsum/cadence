@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use gpui::{Context, DragMoveEvent, Pixels, Point, Window};
-use gpui_component::WindowExt as _;
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::{Context, DragMoveEvent, Pixels, Point, Window};
 use jiff::Timestamp;
 
 use crate::app::{
@@ -45,7 +45,7 @@ impl CadenceView {
                             return false;
                         };
                         let delta = manipulation.edge_velocity();
-                        if delta.x == gpui::px(0.0) && delta.y == gpui::px(0.0) {
+                        if delta.x == gpui_kit::px(0.0) && delta.y == gpui_kit::px(0.0) {
                             return true;
                         }
                         let next_offset = manipulation.scroll_by(delta);
@@ -284,7 +284,7 @@ impl CadenceView {
                 .title("Apply recurring change to…")
                 .description("Choose whether this move or resize affects one occurrence or this and all following occurrences.")
                 .button_props(
-                    gpui_component::dialog::DialogButtonProps::default()
+                    gpui_kit::component::dialog::DialogButtonProps::default()
                         .ok_text("This event")
                         .cancel_text("This and following")
                         .show_cancel(true),

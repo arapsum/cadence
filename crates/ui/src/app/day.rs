@@ -1,4 +1,4 @@
-use gpui::{Context, IntoElement, Window};
+use gpui_kit::{Context, IntoElement, Window};
 
 use super::{state::CadenceView, surface};
 

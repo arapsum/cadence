@@ -1,11 +1,11 @@
 use std::{collections::HashMap, path::PathBuf, time::Duration};
 
-use gpui::{AppContext as _, Context, SystemNotification, SystemNotificationAction, Window};
-use gpui_component::{
+use gpui_kit::component::{
     IndexPath,
     select::{SelectEvent, SelectState},
 };
-use jiff::{SignedDuration, Timestamp, tz::TimeZone};
+use gpui_kit::{AppContext as _, Context, SystemNotification, SystemNotificationAction, Window};
+use jiff::{SignedDuration, Timestamp};
 
 use crate::{
     calendar::{CalendarState, CalendarViewMode, CategoryFilter},
@@ -73,7 +73,8 @@ impl CadenceView {
             pending_write: None,
             storage_task: None,
             pending_write_task: None,
-            export_task: None,
+            backup_task: None,
+            backup_operation: super::BackupOperation::Idle,
             clock_task: None,
             manipulation: None,
             manipulation_rollback: None,
@@ -81,8 +82,13 @@ impl CadenceView {
             event_selection: super::EventSelection::default(),
             settings,
             state,
+            task_ui: super::super::tasks::TaskUi::default(),
+            workspace: super::super::workspace::WorkspaceMode::Week,
+            month_focus: super::super::month::MonthFocus::default(),
+            gantt_scale: super::super::gantt::GanttScale::default(),
             day_plan_open: false,
             day_plan_focus: cx.focus_handle(),
+            calendar_focus: cx.focus_handle(),
             week_viewport_focus: cx.focus_handle(),
             day_plan_previous_focus: None,
             category_filter,
@@ -106,15 +112,9 @@ impl CadenceView {
             subscriptions: Vec::new(),
         };
 
+        this.subscribe_calendar_focus(window, cx);
         this.subscribe_category_filter(cx);
-        super::super::appearance::apply(&this.appearance, Some(window), cx);
-        this.subscriptions
-            .push(cx.observe_window_appearance(window, |view, window, cx| {
-                if matches!(view.appearance.mode, crate::store::AppearanceMode::System) {
-                    super::super::appearance::apply(&view.appearance, Some(window), cx);
-                    cx.notify();
-                }
-            }));
+        this.subscribe_appearance(window, cx);
 
         #[cfg(not(test))]
         start_storage_load(&mut this, storage_for_load, window, cx);
@@ -130,6 +130,17 @@ impl CadenceView {
         start_clock(&mut this, cx);
 
         this
+    }
+
+    fn subscribe_appearance(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        super::super::appearance::apply(&self.appearance, Some(window), cx);
+        self.subscriptions
+            .push(cx.observe_window_appearance(window, |view, window, cx| {
+                if matches!(view.appearance.mode, crate::store::AppearanceMode::System) {
+                    super::super::appearance::apply(&view.appearance, Some(window), cx);
+                    cx.notify();
+                }
+            }));
     }
 
     fn tick_clock(&mut self, cx: &mut Context<'_, Self>) {
@@ -164,7 +175,7 @@ impl CadenceView {
         let Ok(events) = self.repository.occurrences(range) else {
             return;
         };
-        let timezone = TimeZone::get(self.settings.time_zone().as_str()).unwrap_or(TimeZone::UTC);
+        let timezone = super::super::presentation::local_timezone(&self.settings);
         for event in events {
             let Some(reminder) = event.draft().reminder else {
                 continue;
@@ -172,7 +183,7 @@ impl CadenceView {
             let Ok(start) = event
                 .date()
                 .to_datetime(event.start_time())
-                .to_zoned(timezone.clone())
+                .to_zoned_datetime(timezone.clone())
             else {
                 continue;
             };
@@ -361,6 +372,8 @@ impl CadenceView {
                     self.settings.week_starts_on(),
                     CalendarViewMode::Week,
                 );
+                self.task_ui = super::super::tasks::TaskUi::default();
+                self.workspace = super::super::workspace::WorkspaceMode::Week;
                 self.set_week_window_start(today);
                 let filter = snapshot
                     .preferences
@@ -445,8 +458,8 @@ fn start_clock(view: &mut CadenceView, cx: &Context<'_, CadenceView>) {
 mod tests {
     use std::{cell::RefCell, rc::Rc};
 
-    use gpui::{AppContext as _, Entity, TestAppContext};
-    use gpui_component::Root;
+    use gpui_kit::component::Root;
+    use gpui_kit::{AppContext as _, Entity, TestAppContext};
     use jiff::civil::{Date, Time};
 
     use super::CadenceView;
@@ -488,9 +501,9 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn apply_loaded_restores_filter_and_anchors_the_week_on_today(cx: &mut TestAppContext) {
-        cx.update(gpui_component::init);
+        cx.update(gpui_kit::component::init);
 
         let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
         let captured_calendar = Rc::clone(&calendar);
@@ -548,9 +561,9 @@ mod tests {
         });
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn period_navigation_moves_the_today_first_window_by_seven_days(cx: &mut TestAppContext) {
-        cx.update(gpui_component::init);
+        cx.update(gpui_kit::component::init);
 
         let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
         let captured_calendar = Rc::clone(&calendar);
@@ -584,9 +597,9 @@ mod tests {
         });
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn go_to_today_reanchors_the_week_on_today(cx: &mut TestAppContext) {
-        cx.update(gpui_component::init);
+        cx.update(gpui_kit::component::init);
 
         let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
         let captured_calendar = Rc::clone(&calendar);

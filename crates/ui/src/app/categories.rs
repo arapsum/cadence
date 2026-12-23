@@ -1,10 +1,6 @@
 use std::collections::HashMap;
 
-use gpui::{
-    App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div, prelude::*,
-    px,
-};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _,
     WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -14,6 +10,10 @@ use gpui_component::{
     select::{Select, SelectItem, SelectState},
     switch::Switch,
     window_paddings,
+};
+use gpui_kit::{
+    App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div, prelude::*,
+    px,
 };
 use jiff::Timestamp;
 
@@ -395,7 +395,7 @@ impl Render for CategoryDeleteDialog {
 }
 
 pub(in crate::app) struct CategoryManager {
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -443,7 +443,7 @@ impl CategoryManager {
         only_category: bool,
         interactive: bool,
         cx: &Context<'_, Self>,
-    ) -> gpui::AnyElement {
+    ) -> gpui_kit::AnyElement {
         let category_id = category.id();
         let name = category.name().to_owned();
         let color = category.color_token();
@@ -664,7 +664,7 @@ impl CadenceView {
                             )
                             .mt(dialog_margin_top(available_height, px(240.0)))
                             .button_props(
-                                gpui_component::dialog::DialogButtonProps::default()
+                                gpui_kit::component::dialog::DialogButtonProps::default()
                                     .ok_text("Discard")
                                     .cancel_text("Keep editing")
                                     .show_cancel(true),
@@ -862,11 +862,12 @@ impl CadenceView {
             return CategoryUsage::default();
         };
         CategoryUsage {
-            events: snapshot
-                .events
-                .iter()
-                .filter(|event| event.category_id() == id)
-                .count(),
+            events: snapshot.planning.category_usage(id)
+                + snapshot
+                    .events
+                    .iter()
+                    .filter(|event| event.category_id() == id)
+                    .count(),
             series: snapshot
                 .recurrence_series
                 .iter()
@@ -990,11 +991,12 @@ fn remove_category_from_snapshot(
         return Err("Keep at least one category.".to_owned());
     }
     let usage = CategoryUsage {
-        events: after
-            .events
-            .iter()
-            .filter(|event| event.category_id() == source)
-            .count(),
+        events: after.planning.category_usage(source)
+            + after
+                .events
+                .iter()
+                .filter(|event| event.category_id() == source)
+                .count(),
         series: after
             .recurrence_series
             .iter()
@@ -1040,6 +1042,7 @@ fn remove_category_from_snapshot(
                     .map_err(|error| error.to_string())?;
             }
         }
+        after.planning.replace_category(source, replacement);
         for series in &mut after.recurrence_series {
             if series.template().category_id == source {
                 let mut draft = series.template();
@@ -1148,6 +1151,7 @@ mod tests {
         )
         .expect("valid exception");
         let before = PersistenceSnapshot {
+            planning: cadence_core::planning::PlanningData::default(),
             settings: crate::domain::Settings::default(),
             preferences: AppPreferences {
                 view_mode: CalendarViewModePreference::Week,

@@ -1,10 +1,10 @@
-use gpui::{App, Context, IntoElement, SharedString, Window, div, prelude::*, px};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
     select::{Select, SelectItem},
 };
+use gpui_kit::{App, Context, IntoElement, SharedString, Window, div, prelude::*, px};
 
 use crate::calendar::CategoryFilter;
 use crate::{
@@ -55,7 +55,7 @@ impl SelectItem for FilterOption {
 pub(super) fn render_titlebar_history(
     view: &CadenceView,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     let interactive = view.is_interactive() && !view.is_bulk_selecting();
     let undo_button = Button::new("undo")
         .ghost()
@@ -77,18 +77,21 @@ pub(super) fn render_titlebar_history(
         .flex()
         .items_center()
         .gap_1()
-        .when(
-            matches!(
-                view.persistence_state,
-                super::state::PersistenceState::Writing
-            ),
-            |this| {
+        .when_some(
+            view.backup_operation.status().or_else(|| {
+                matches!(
+                    view.persistence_state,
+                    super::state::PersistenceState::Writing
+                )
+                .then_some("Saving…")
+            }),
+            |this, status| {
                 this.child(
                     div()
                         .mr_1()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Saving…"),
+                        .child(status),
                 )
             },
         )
@@ -101,14 +104,13 @@ pub(super) fn render_titlebar_actions(
     view: &CadenceView,
     window: &Window,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     if view.is_bulk_selecting() {
         return render_bulk_selection_actions(view, cx);
     }
     let width = window.viewport_size().width.as_f32();
     let show_filter = width >= 960.0;
     let show_today = width >= 760.0;
-    let show_navigation = width >= 1_160.0;
     let interactive = view.is_interactive();
     let filter = Select::new(&view.category_filter)
         .w(px(156.0))
@@ -142,20 +144,21 @@ pub(super) fn render_titlebar_actions(
         .flex()
         .items_center()
         .gap_2()
-        .when(show_navigation, |this| {
-            this.child(render_navigation(view, true, cx))
+        .when(width >= 1060.0, |this| {
+            this.child(
+                Button::new("toggle-tasks")
+                    .debug_selector(|| "toggle-tasks".into())
+                    .ghost()
+                    .small()
+                    .label("Tasks")
+                    .disabled(!interactive)
+                    .on_click(cx.listener(|view, _, window, cx| view.open_tasks(window, cx))),
+            )
         })
-        .when(show_today && !show_navigation, |this| {
-            this.child(today_button)
-        })
+        .when(show_today, |this| this.child(today_button))
+        .child(planning_menu(interactive, cx))
         .child(new_event_button)
-        .child(render_overflow_menu(
-            view,
-            show_filter,
-            show_today,
-            show_navigation,
-            cx,
-        ));
+        .child(render_overflow_menu(view, show_filter, show_today, cx));
 
     div()
         .flex()
@@ -171,7 +174,7 @@ pub(super) fn render_titlebar_actions(
 fn render_bulk_selection_actions(
     view: &CadenceView,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     let selected_count = view.bulk_selection_count();
     let all_selected = view.bulk_all_selected();
     let selectable_count = view.bulk_selectable_count();
@@ -222,11 +225,63 @@ fn render_bulk_selection_actions(
         .into_any_element()
 }
 
+fn planning_menu(interactive: bool, cx: &Context<'_, CadenceView>) -> impl IntoElement {
+    let owner = cx.entity().downgrade();
+    Button::new("planning-menu")
+        .debug_selector(|| "planning-menu".into())
+        .outline()
+        .small()
+        .disabled(!interactive)
+        .label("Plan")
+        .icon(IconName::ChevronDown)
+        .tooltip("Free time, saved filters, tasks and all-day events")
+        .dropdown_menu(move |menu, _, _| {
+            let filters_owner = owner.clone();
+            let tasks_owner = owner.clone();
+            let span_owner = owner.clone();
+            let finder = owner.clone();
+            menu.item(
+                PopupMenuItem::new("Find free time…").on_click(move |_, window, app| {
+                    finder
+                        .update(app, |view, cx| view.open_finder(window, cx))
+                        .ok();
+                }),
+            )
+            .item(
+                PopupMenuItem::new("Saved filters…")
+                    .disabled(!interactive)
+                    .on_click(move |_, window, app| {
+                        filters_owner
+                            .update(app, |view, cx| view.open_filters(window, cx))
+                            .ok();
+                    }),
+            )
+            .item(
+                PopupMenuItem::new("Task inbox")
+                    .disabled(!interactive)
+                    .on_click(move |_, window, app| {
+                        tasks_owner
+                            .update(app, |view, cx| view.open_tasks(window, cx))
+                            .ok();
+                    }),
+            )
+            .item(
+                PopupMenuItem::new("New all-day event…")
+                    .icon(IconName::Calendar)
+                    .disabled(!interactive)
+                    .on_click(move |_, window, app| {
+                        span_owner
+                            .update(app, |view, cx| view.open_span_editor(window, cx))
+                            .ok();
+                    }),
+            )
+        })
+}
+
 fn render_overflow_menu(
     view: &CadenceView,
     show_filter: bool,
     show_today: bool,
-    show_navigation: bool,
     cx: &Context<'_, CadenceView>,
 ) -> impl IntoElement {
     let owner = cx.entity().downgrade();
@@ -255,13 +310,7 @@ fn render_overflow_menu(
         .icon(IconName::Ellipsis)
         .tooltip("More timetable actions")
         .dropdown_menu(move |menu, window, cx| {
-            let menu = add_navigation_items(
-                menu,
-                owner.clone(),
-                interactive,
-                show_navigation,
-                show_today,
-            );
+            let menu = add_navigation_items(menu, owner.clone(), interactive, show_today);
             let menu = add_filter_items(
                 menu,
                 &owner,
@@ -284,37 +333,10 @@ fn render_overflow_menu(
 
 fn add_navigation_items(
     menu: PopupMenu,
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
     interactive: bool,
-    show_navigation: bool,
     show_today: bool,
 ) -> PopupMenu {
-    let menu = if show_navigation {
-        menu
-    } else {
-        let previous_owner = owner.clone();
-        let next_owner = owner.clone();
-        menu.item(
-            PopupMenuItem::new("Previous period")
-                .icon(IconName::ChevronLeft)
-                .disabled(!interactive)
-                .on_click(move |_, _, cx| {
-                    previous_owner
-                        .update(cx, |view, cx| view.shift_period(false, cx))
-                        .ok();
-                }),
-        )
-        .item(
-            PopupMenuItem::new("Next period")
-                .icon(IconName::ChevronRight)
-                .disabled(!interactive)
-                .on_click(move |_, _, cx| {
-                    next_owner
-                        .update(cx, |view, cx| view.shift_period(true, cx))
-                        .ok();
-                }),
-        )
-    };
     if show_today {
         menu
     } else {
@@ -331,7 +353,7 @@ fn add_navigation_items(
 
 fn add_filter_items(
     menu: PopupMenu,
-    owner: &gpui::WeakEntity<CadenceView>,
+    owner: &gpui_kit::WeakEntity<CadenceView>,
     interactive: bool,
     show_filter: bool,
     selected_filter: CategoryFilter,
@@ -364,17 +386,68 @@ fn add_filter_items(
     )
 }
 
+fn add_data_items(
+    menu: PopupMenu,
+    owner: &gpui_kit::WeakEntity<CadenceView>,
+    interactive: bool,
+) -> PopupMenu {
+    let ical_import = owner.clone();
+    let ical_export = owner.clone();
+    let export_owner = owner.clone();
+    let import_owner = owner.clone();
+    menu.separator()
+        .item(
+            PopupMenuItem::new("Import iCalendar…")
+                .disabled(!interactive)
+                .on_click(move |_, window, app| {
+                    ical_import
+                        .update(app, |view, cx| view.import_ical(window, cx))
+                        .ok();
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Export iCalendar…")
+                .disabled(!interactive)
+                .on_click(move |_, window, app| {
+                    ical_export
+                        .update(app, |view, cx| view.export_ical(window, cx))
+                        .ok();
+                }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Export backup")
+                .icon(IconName::File)
+                .disabled(!interactive)
+                .on_click(move |_, window, cx| {
+                    export_owner
+                        .update(cx, |view, cx| view.export_backup(window, cx))
+                        .ok();
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Restore backup…")
+                .icon(IconName::FolderOpen)
+                .disabled(!interactive)
+                .on_click(move |_, window, cx| {
+                    import_owner
+                        .update(cx, |view, cx| view.import_backup(window, cx))
+                        .ok();
+                }),
+        )
+        .separator()
+}
+
 fn add_secondary_items(
     menu: PopupMenu,
-    owner: &gpui::WeakEntity<CadenceView>,
+    owner: &gpui_kit::WeakEntity<CadenceView>,
     interactive: bool,
     selectable_events: bool,
     appearance_mode: AppearanceMode,
     window: &mut Window,
-    cx: &mut gpui::Context<'_, PopupMenu>,
+    cx: &mut gpui_kit::Context<'_, PopupMenu>,
 ) -> PopupMenu {
     let agenda_owner = owner.clone();
-    let export_owner = owner.clone();
     let appearance_owner = owner.clone();
     let settings_owner = owner.clone();
     let about_owner = owner.clone();
@@ -399,26 +472,16 @@ fn add_secondary_items(
                         .update(cx, |view, cx| view.open_agenda(window, cx))
                         .ok();
                 }),
-        )
-        .item(
-            PopupMenuItem::new("Export backup")
-                .icon(IconName::File)
-                .disabled(!interactive)
-                .on_click(move |_, window, cx| {
-                    export_owner
-                        .update(cx, |view, cx| view.export_backup(window, cx))
-                        .ok();
-                }),
-        )
-        .item(
-            PopupMenuItem::new("Settings")
-                .icon(IconName::Settings)
-                .on_click(move |_, window, cx| {
-                    settings_owner
-                        .update(cx, |_, cx| CadenceView::open_settings(window, cx))
-                        .ok();
-                }),
         );
+    let menu = add_data_items(menu, owner, interactive).item(
+        PopupMenuItem::new("Settings")
+            .icon(IconName::Settings)
+            .on_click(move |_, window, cx| {
+                settings_owner
+                    .update(cx, |_, cx| CadenceView::open_settings(window, cx))
+                    .ok();
+            }),
+    );
     let menu = menu.item(
         PopupMenuItem::new("About Cadence")
             .icon(IconName::Info)
@@ -441,7 +504,7 @@ fn add_secondary_items(
 
 fn add_appearance_items(
     menu: PopupMenu,
-    owner: &gpui::WeakEntity<CadenceView>,
+    owner: &gpui_kit::WeakEntity<CadenceView>,
     interactive: bool,
     selected: AppearanceMode,
 ) -> PopupMenu {
@@ -464,64 +527,4 @@ fn add_appearance_items(
                 }),
         )
     })
-}
-
-fn render_navigation(
-    view: &CadenceView,
-    compact: bool,
-    cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .rounded_md()
-                .border_1()
-                .border_color(cx.theme().border)
-                .child(
-                    Button::new("previous-period")
-                        .ghost()
-                        .small()
-                        .icon(IconName::ChevronLeft)
-                        .tooltip("Previous period (Alt+Left)")
-                        .on_click(cx.listener(|this, _, _, cx| this.shift_period(false, cx))),
-                )
-                .child(
-                    Button::new("navigation-today")
-                        .ghost()
-                        .small()
-                        .label("Today")
-                        .on_click(cx.listener(|this, _, _, cx| this.go_to_today(cx))),
-                )
-                .child(
-                    Button::new("next-period")
-                        .ghost()
-                        .small()
-                        .icon(IconName::ChevronRight)
-                        .tooltip("Next period (Alt+Right)")
-                        .on_click(cx.listener(|this, _, _, cx| this.shift_period(true, cx))),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .min_w(px(if compact { 164.0 } else { 176.0 }))
-                .h(px(32.0))
-                .px_3()
-                .text_center()
-                .text_sm()
-                .font_medium()
-                .rounded_md()
-                .border_1()
-                .border_color(cx.theme().border)
-                .child(Icon::new(IconName::Calendar).small())
-                .child(view.range_label()),
-        )
-        .into_any_element()
 }

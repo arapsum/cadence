@@ -59,11 +59,11 @@ fn first_run_has_defaults_without_sample_events() {
     let repository = SqliteRepository::open(directory.path().join("cadence.sqlite3")).unwrap();
 
     assert_eq!(repository.categories().unwrap().len(), 6);
-    assert!(
+    assert_eq!(
         repository
             .events(DateRange::week(date(2026, 8, 21), WeekStart::Sunday).unwrap())
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        Vec::<Event>::new()
     );
     assert_eq!(repository.preferences().unwrap(), AppPreferences::default());
 }
@@ -192,6 +192,7 @@ fn failed_snapshot_write_keeps_last_committed_state() {
     repository.create_event(event(201, category.id())).unwrap();
     let before = repository.snapshot().unwrap();
     let invalid = PersistenceSnapshot {
+        planning: cadence_core::planning::PlanningData::default(),
         settings: Settings::default(),
         preferences: AppPreferences::default(),
         categories: vec![category],
@@ -278,7 +279,7 @@ fn version_one_database_migrates_to_current_schema() {
         .unwrap()
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, 6);
 }
 
 #[test]
@@ -307,9 +308,12 @@ fn worker_archives_invalid_database_and_starts_with_default_snapshot() {
         .unwrap()
         .unwrap();
 
-    assert!(snapshot.events.is_empty());
-    assert!(snapshot.recurrence_series.is_empty());
-    assert!(snapshot.recurrence_exceptions.is_empty());
+    assert_eq!(snapshot.events, Vec::<Event>::new());
+    assert_eq!(snapshot.recurrence_series, Vec::<RecurrenceSeries>::new());
+    assert_eq!(
+        snapshot.recurrence_exceptions,
+        Vec::<RecurrenceException>::new()
+    );
     assert_eq!(snapshot.categories.len(), 6);
     assert_eq!(snapshot.preferences, AppPreferences::default());
     assert!(path.exists());

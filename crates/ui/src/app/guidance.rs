@@ -1,108 +1,19 @@
-use gpui::{Context, IntoElement, Window, div, prelude::*, px};
-use gpui_component::{
-    ActiveTheme as _, Placement, StyledExt as _, WindowExt as _,
+use gpui_kit::component::{
+    ActiveTheme as _, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
 };
+use gpui_kit::{Context, Window, div, prelude::*, px};
 
+use crate::store::TimetableRepository;
 use crate::{APPLICATION_NAME, BuildInfo};
-use crate::{domain::format_time, store::TimetableRepository};
 
 use super::{
     history::{CalendarChange, ChangeKind},
     state::{CadenceView, HistoryEffect},
-    style::category_dot,
     toolbar::FilterOption,
 };
 
 impl CadenceView {
-    /// Opens the chronological agenda for the events currently in view.
-    pub(in crate::app) fn open_agenda(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(snapshot) = self.snapshot.clone() else {
-            return;
-        };
-        let surface = self.state.view_mode();
-        let events = self.visible_surface_events(surface);
-        let categories = snapshot.categories;
-        window.open_sheet_at(Placement::Right, cx, move |sheet, _, cx| {
-            sheet.title("Agenda").size(px(420.0)).child(
-                div()
-                    .v_flex()
-                    .gap_3()
-                    .p_4()
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(cx.theme().muted_foreground)
-                            .child("Events in the current calendar range"),
-                    )
-                    .when(events.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .py_6()
-                                .text_sm()
-                                .text_color(cx.theme().muted_foreground)
-                                .child("No events here yet. Create one from an empty time slot."),
-                        )
-                    })
-                    .children(events.iter().map(|event| {
-                        let category = categories
-                            .iter()
-                            .find(|category| category.id() == event.category_id());
-                        let category_name =
-                            category.map_or("Uncategorised", |category| category.name());
-                        let dot = category.map(|category| {
-                            category_dot(Some(category.color_token()), cx.theme())
-                                .into_any_element()
-                        });
-                        div()
-                            .v_flex()
-                            .gap_1()
-                            .p_3()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(cx.theme().border)
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .children(dot)
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(category_name.to_owned()),
-                                    )
-                                    .child(
-                                        div()
-                                            .ml_auto()
-                                            .text_xs()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(event.date().to_string()),
-                                    ),
-                            )
-                            .child(div().font_medium().child(event.title().to_owned()))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(format!(
-                                        "{} – {}",
-                                        format_time(
-                                            event.start_time(),
-                                            crate::domain::ClockFormat::TwelveHour
-                                        ),
-                                        format_time(
-                                            event.end_time(),
-                                            crate::domain::ClockFormat::TwelveHour
-                                        )
-                                    )),
-                            )
-                    })),
-            )
-        });
-    }
-
     /// Opens the application identity and support-information dialog.
     pub(in crate::app) fn open_about(window: &mut Window, cx: &mut Context<'_, Self>) {
         let build = BuildInfo::current();

@@ -1,14 +1,14 @@
 use std::env;
 
-use gpui::{App, QuitMode};
+use gpui_kit::{App, QuitMode};
 
 fn main() {
     if handle_cli() {
         return;
     }
 
-    let app = gpui_platform::application()
-        .with_assets(gpui_component_assets::Assets)
+    let app = gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
         .with_quit_mode(QuitMode::Explicit);
 
     app.run(|cx: &mut App| {
@@ -16,7 +16,9 @@ fn main() {
         cadence_ui::init(cx);
 
         cx.spawn(async move |cx| {
-            cadence_ui::open_main_window(cx).expect("Failed to open Cadence window");
+            cadence_ui::open_main_window(cx)
+                .await
+                .expect("Failed to open Cadence window");
         })
         .detach();
     });
@@ -31,10 +33,11 @@ fn handle_cli() -> bool {
         Some("--version" | "-V") => {
             let info = cadence_ui::BuildInfo::current();
             println!(
-                "{} {} ({})",
+                "{} {} ({}) · GPUI {}",
                 cadence_ui::APPLICATION_NAME,
                 info.version,
-                info.commit
+                info.commit,
+                info.gpui_revision
             );
             true
         }

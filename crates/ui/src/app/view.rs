@@ -1,25 +1,24 @@
-use gpui::{Context, IntoElement, Render, Window, div, prelude::*, px};
-use gpui_component::{
-    ActiveTheme as _, FocusTrapElement as _, IconName, Root, Sizable as _, StyledExt as _,
+use gpui_kit::component::{
+    ActiveTheme as _, FocusTrapElement as _, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     skeleton::Skeleton,
 };
+use gpui_kit::{Context, IntoElement, Render, Window, div, prelude::*, px};
 
 use crate::components::title_bar::CadenceTitleBar;
 
 use super::{
     actions,
     state::{CadenceView, PersistenceState},
-    toolbar, workspace,
+    toolbar,
+    workspace::{self, WorkspaceMode},
 };
 
 impl Render for CadenceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let error = self.error.clone();
-        let sheet_layer = Root::render_sheet_layer(window, cx);
-        let dialog_layer = Root::render_dialog_layer(window, cx);
-        let notification_layer = Root::render_notification_layer(window, cx);
         div()
+            .track_focus(&self.calendar_focus)
             .key_context(actions::CALENDAR_CONTEXT)
             .on_action(cx.listener(|this, _: &actions::PreviousPeriod, _, cx| {
                 this.shift_period(false, cx);
@@ -30,8 +29,23 @@ impl Render for CadenceView {
             .on_action(cx.listener(|this, _: &actions::GoToToday, _, cx| {
                 this.go_to_today(cx);
             }))
+            .on_action(cx.listener(|this, _: &actions::GoToDate, window, cx| {
+                this.open_date_picker(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowWeek, window, cx| {
+                this.switch_workspace(WorkspaceMode::Week, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowMonth, window, cx| {
+                this.switch_workspace(WorkspaceMode::Month, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowGantt, window, cx| {
+                this.switch_workspace(WorkspaceMode::Gantt, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &actions::NewEvent, window, cx| {
                 this.new_event(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::FindTime, window, cx| {
+                this.open_finder(window, cx);
             }))
             .on_action(cx.listener(|this, _: &actions::OpenAgenda, window, cx| {
                 this.open_agenda(window, cx);
@@ -92,9 +106,6 @@ impl Render for CadenceView {
                 )
             })
             .child(render_content(self, window, cx))
-            .children(sheet_layer)
-            .children(dialog_layer)
-            .children(notification_layer)
     }
 }
 
@@ -102,7 +113,7 @@ fn render_day_plan_sheet(
     view: &mut CadenceView,
     window: &Window,
     cx: &mut Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     let owner = cx.entity().downgrade();
     let title = view
         .state
@@ -168,6 +179,15 @@ fn render_day_plan_sheet(
                                 ),
                         )
                         .child(
+                            Button::new("day-tasks")
+                                .ghost()
+                                .small()
+                                .label("Tasks")
+                                .on_click(
+                                    cx.listener(|view, _, window, cx| view.open_tasks(window, cx)),
+                                ),
+                        )
+                        .child(
                             Button::new("close-day-plan-sheet")
                                 .ghost()
                                 .small()
@@ -178,6 +198,7 @@ fn render_day_plan_sheet(
                                 })),
                         ),
                 )
+                .child(super::tasks::render_inbox(view, cx))
                 .child(
                     div()
                         .v_flex()
@@ -194,7 +215,7 @@ fn render_content(
     view: &mut CadenceView,
     window: &Window,
     cx: &mut Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     match &view.persistence_state {
         PersistenceState::Opening => render_opening_skeleton(cx),
         PersistenceState::Recovery(error) => {
@@ -283,7 +304,7 @@ fn render_content(
     }
 }
 
-fn render_opening_skeleton(cx: &Context<'_, CadenceView>) -> gpui::AnyElement {
+fn render_opening_skeleton(cx: &Context<'_, CadenceView>) -> gpui_kit::AnyElement {
     let day_headers = (0..7).map(|_| {
         div()
             .flex_1()

@@ -73,8 +73,8 @@ jobs:
       - name: Configure pinned Rust
         if: steps.quality-scope.outputs.required == 'true'
         run: |
-          rustup toolchain install 1.97.1 --profile minimal
-          rustup component add --toolchain 1.97.1 clippy rustfmt
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup component add --toolchain 1.100.1 clippy rustfmt
 
       - name: Restore Rust quality cache
         if: steps.quality-scope.outputs.required == 'true'
@@ -163,7 +163,7 @@ jobs:
       - name: Configure pinned Rust
         if: steps.package-scope.outputs.required == 'true'
         run: |
-          rustup toolchain install 1.97.1 --profile minimal
+          rustup toolchain install 1.100.1 --profile minimal
 
       - name: Restore Rust release cache
         if: steps.package-scope.outputs.required == 'true'

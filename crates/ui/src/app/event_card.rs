@@ -1,8 +1,8 @@
-use gpui::{
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _, tooltip::Tooltip};
+use gpui_kit::{
     App, Context, Hsla, IntoElement, KeyDownEvent, MouseButton, Pixels, Point, Render,
     StatefulInteractiveElement as _, Window, div, prelude::*, px,
 };
-use gpui_component::{ActiveTheme as _, StyledExt as _, tooltip::Tooltip};
 
 use crate::{
     calendar::PositionedEvent,
@@ -29,7 +29,7 @@ pub(super) struct EventCardProps<'a> {
 }
 
 #[allow(clippy::too_many_lines)]
-pub(super) fn render(props: &EventCardProps<'_>) -> gpui::AnyElement {
+pub(super) fn render(props: &EventCardProps<'_>) -> gpui_kit::AnyElement {
     let EventCardProps {
         view,
         event,
@@ -125,7 +125,7 @@ pub(super) fn render(props: &EventCardProps<'_>) -> gpui::AnyElement {
     });
     div()
         .id(format!("{}-event-card-{element_key}", mode.key()))
-        .role(gpui::Role::Button)
+        .role(gpui_kit::Role::Button)
         .aria_label(accessibility_label)
         .aria_selected(selected)
         .absolute()
@@ -146,12 +146,12 @@ pub(super) fn render(props: &EventCardProps<'_>) -> gpui::AnyElement {
         } else {
             palette.border
         })
-        .when(selected, gpui::Styled::border_2)
+        .when(selected, gpui_kit::Styled::border_2)
         .bg(palette.surface)
         .text_color(palette.foreground)
         .overflow_hidden()
-        .when(bulk_mode, gpui::Styled::cursor_pointer)
-        .when(!bulk_mode, gpui::Styled::cursor_grab)
+        .when(bulk_mode, gpui_kit::Styled::cursor_pointer)
+        .when(!bulk_mode, gpui_kit::Styled::cursor_grab)
         .when(bulk_mode && !bulk_selectable, |this| {
             this.opacity(0.68).cursor_default()
         })
@@ -219,7 +219,7 @@ pub(super) fn render(props: &EventCardProps<'_>) -> gpui::AnyElement {
         .on_click(move |event, window, app| {
             app.stop_propagation();
             view.update(app, |this, cx| {
-                if event.modifiers().secondary() && event.click_count() == 1 {
+                if event.modifiers().secondary(cx) && event.click_count() == 1 {
                     this.toggle_event_selection_from_shortcut(
                         mode.calendar_mode(),
                         occurrence_id,
@@ -276,7 +276,7 @@ pub(super) fn render(props: &EventCardProps<'_>) -> gpui::AnyElement {
 struct ResizeHandleProps {
     id: String,
     payload: DragPayload,
-    view: gpui::WeakEntity<CadenceView>,
+    view: gpui_kit::WeakEntity<CadenceView>,
     start: bool,
     background: Hsla,
     foreground: Hsla,
@@ -286,7 +286,7 @@ struct ResizeHandleProps {
     disabled: bool,
 }
 
-fn resize_handle(props: ResizeHandleProps) -> gpui::AnyElement {
+fn resize_handle(props: ResizeHandleProps) -> gpui_kit::AnyElement {
     let ResizeHandleProps {
         id,
         payload,
@@ -308,12 +308,12 @@ fn resize_handle(props: ResizeHandleProps) -> gpui::AnyElement {
         .when(start, |this| this.top(px(0.0)))
         .when(!start, |this| this.bottom(px(0.0)))
         .h(px(10.0_f32.min((height - 4.0).max(4.0))))
-        .when(!disabled, gpui::Styled::cursor_ns_resize)
+        .when(!disabled, gpui_kit::Styled::cursor_ns_resize)
         .bg(foreground.opacity(0.08))
         .hover(|this| this.bg(foreground.opacity(0.2)))
         .on_mouse_down(
             MouseButton::Left,
-            |_: &gpui::MouseDownEvent, _: &mut Window, app: &mut App| {
+            |_: &gpui_kit::MouseDownEvent, _: &mut Window, app: &mut App| {
                 app.stop_propagation();
             },
         )
@@ -398,7 +398,7 @@ fn render_category_header(
     foreground: Hsla,
     conflicted: bool,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     div()
         .flex()
         .items_center()
@@ -432,7 +432,7 @@ fn render_details(
     tall: bool,
     roomy: bool,
     notes: Option<String>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     div()
         .when(tall, |this| {
             this.child(
@@ -440,7 +440,7 @@ fn render_details(
                     .text_sm()
                     .font_medium()
                     .when(roomy, |this| this.line_clamp(2))
-                    .when(!roomy, gpui::Styled::truncate)
+                    .when(!roomy, gpui_kit::Styled::truncate)
                     .child(title.clone()),
             )
             .child(div().text_xs().opacity(0.78).child(event_time.to_owned()))

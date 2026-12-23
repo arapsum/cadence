@@ -1,17 +1,15 @@
-use gpui::Context;
-use jiff::{Timestamp, civil::Date};
+use gpui_kit::Context;
+use jiff::civil::Date;
 
 use crate::{calendar::CalendarViewMode, domain::DateRange, store::TimetableRepository};
 
-use super::super::presentation::{
-    SurfaceSnapshot, WorkspaceSnapshot, event_matches_filter, layout_events, local_date_time,
+use super::super::{
+    presentation::{SurfaceSnapshot, WorkspaceSnapshot, event_matches_filter, layout_events},
+    workspace::WorkspaceMode,
 };
 use crate::domain::find_occurrence_conflicts;
 
-use super::{
-    CadenceView, PersistenceState,
-    viewport::{WEEK_VISIBLE_DAYS, shift_date},
-};
+use super::{CadenceView, PersistenceState};
 
 impl CadenceView {
     pub(in crate::app) fn refresh_snapshot(&mut self) {
@@ -22,138 +20,100 @@ impl CadenceView {
             self.snapshot = None;
             return;
         }
-        let day_range = match DateRange::day(self.state.selected_date()) {
-            Ok(range) => range,
-            Err(error) => {
-                self.error = Some(error.to_string());
-                self.snapshot = None;
-                return;
+        if self.workspace == WorkspaceMode::Gantt && !self.selection_in_week() {
+            self.set_week_window_start(self.state.selected_date());
+            self.reset_scroll_initialization();
+        }
+        match self.build_snapshot() {
+            Ok(snapshot) => {
+                self.snapshot = Some(snapshot);
+                self.error = None;
             }
-        };
-        let week_range = match self.week_query_range() {
-            Ok(range) => range,
             Err(error) => {
-                self.error = Some(error.to_string());
+                self.error = Some(error);
                 self.snapshot = None;
-                return;
             }
-        };
+        }
+    }
 
-        let categories = match self.repository.categories() {
-            Ok(categories) => categories,
-            Err(error) => {
-                self.error = Some(error.to_string());
-                self.snapshot = None;
-                return;
-            }
+    fn build_snapshot(&self) -> Result<WorkspaceSnapshot, String> {
+        let day_range = DateRange::day(self.state.selected_date()).map_err(|e| e.to_string())?;
+        let range = self.query_range().map_err(|e| e.to_string())?;
+        let categories = self.repository.categories().map_err(|e| e.to_string())?;
+        let visible = |event: &crate::domain::EventOccurrence| {
+            categories
+                .iter()
+                .any(|category| category.id() == event.category_id() && category.is_visible())
         };
-        let visible_events = match self.repository.occurrences(week_range) {
-            Ok(events) => events
-                .into_iter()
-                .filter(|event| {
-                    categories
-                        .iter()
-                        .find(|category| category.id() == event.category_id())
-                        .is_some_and(crate::domain::Category::is_visible)
-                })
-                .collect::<Vec<_>>(),
-            Err(error) => {
-                self.error = Some(error.to_string());
-                self.snapshot = None;
-                return;
-            }
-        };
-        let summary_events = visible_events
-            .iter()
-            .filter(|event| event.date() == self.state.selected_date())
-            .cloned()
-            .collect::<Vec<_>>();
-        let conflict_ids = find_occurrence_conflicts(&visible_events)
+        let visible_events = self
+            .repository
+            .occurrences(range)
+            .map_err(|e| e.to_string())?
             .into_iter()
+            .filter(visible)
+            .collect::<Vec<_>>();
+        // The Week viewport can scroll away from a selected date. Opening a
+        // reminder or a Day plan there must still show that date's events.
+        let summary_events = if range.contains(day_range.start()) {
+            visible_events
+                .iter()
+                .filter(|event| event.date() == day_range.start())
+                .cloned()
+                .collect::<Vec<_>>()
+        } else {
+            self.repository
+                .occurrences(day_range)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .filter(visible)
+                .collect()
+        };
+        // Occurrences are sorted by date. Conflicts can only occur within
+        // one day, even when the workspace shows six full weeks.
+        let conflict_ids = visible_events
+            .chunk_by(|a, b| a.date() == b.date())
+            .chain((!range.contains(day_range.start())).then_some(summary_events.as_slice()))
+            .flat_map(find_occurrence_conflicts)
             .flat_map(|conflict| [conflict.first(), conflict.second()])
             .collect();
-        let week_events = visible_events
+        let filter = self.state.category_filter();
+        let filters = &self.repository.planning().filters;
+        let matches = |event: &crate::domain::EventOccurrence| {
+            event_matches_filter(event, filter)
+                && filters.matches(event.category_id(), event.title(), event.notes())
+        };
+        let events = visible_events
             .into_iter()
-            .filter(|event| event_matches_filter(event, self.state.category_filter()))
+            .filter(matches)
             .collect::<Vec<_>>();
-        let day_events = week_events
+        let day_events = summary_events
             .iter()
-            .filter(|event| event.date() == self.state.selected_date())
+            .filter(|event| matches(event))
             .cloned()
             .collect::<Vec<_>>();
-        let week_positions = match layout_events(&week_events, week_range) {
-            Ok(positions) => positions,
-            Err(error) => {
-                self.error = Some(format!("Could not lay out calendar: {error:?}"));
-                self.snapshot = None;
-                return;
-            }
+        let layout_error = |error| format!("Could not lay out calendar: {error:?}");
+        let positions = if self.workspace == WorkspaceMode::Week {
+            layout_events(&events, range).map_err(layout_error)?
+        } else {
+            Vec::new()
         };
-        let day_positions = match layout_events(&day_events, day_range) {
-            Ok(positions) => positions,
-            Err(error) => {
-                self.error = Some(format!("Could not lay out calendar: {error:?}"));
-                self.snapshot = None;
-                return;
-            }
-        };
+        let day_positions = layout_events(&day_events, day_range).map_err(layout_error)?;
 
-        self.snapshot = Some(WorkspaceSnapshot {
+        Ok(WorkspaceSnapshot {
             day: SurfaceSnapshot {
                 range: day_range,
                 events: day_events,
                 positions: day_positions,
             },
-            week: SurfaceSnapshot {
-                range: week_range,
-                events: week_events,
-                positions: week_positions,
+            primary: SurfaceSnapshot {
+                range,
+                events,
+                positions,
             },
             categories,
             summary_events,
             conflict_ids,
-        });
-        self.error = None;
-    }
-
-    pub(in crate::app) fn go_to_today(&mut self, cx: &mut Context<'_, Self>) {
-        if !self.is_interactive() {
-            return;
-        }
-        self.event_selection = super::EventSelection::Single;
-        self.now = Timestamp::now();
-        let (today, _) = local_date_time(self.now, &self.settings);
-        self.state.go_to_today(today);
-        self.set_week_window_start(today);
-        self.pending_scroll_minutes = None;
-        self.reset_scroll_initialization();
-        self.refresh_snapshot();
-        cx.notify();
-    }
-
-    pub(in crate::app) fn shift_period(&mut self, next: bool, cx: &mut Context<'_, Self>) {
-        if !self.is_interactive() {
-            return;
-        }
-        self.event_selection = super::EventSelection::Single;
-        let period_days = i32::try_from(WEEK_VISIBLE_DAYS).expect("week visible days fit in i32");
-        let delta = if next { period_days } else { -period_days };
-        let result = shift_date(self.week_visible_start, delta)
-            .zip(shift_date(self.state.selected_date(), delta))
-            .ok_or(crate::domain::CalendarError::DateArithmetic);
-        match result {
-            Ok((visible_start, selected_date)) => {
-                self.state.select_date(selected_date);
-                self.set_week_window_start(visible_start);
-                self.pending_scroll_minutes = None;
-                self.reset_scroll_initialization();
-                self.refresh_snapshot();
-            }
-            Err(error) => {
-                self.error = Some(error.to_string());
-            }
-        }
-        cx.notify();
+        })
     }
 
     pub(in crate::app) fn clear_selection(&mut self, cx: &mut Context<'_, Self>) {
@@ -198,7 +158,7 @@ impl CadenceView {
     pub(in crate::app) fn open_day_plan(
         &mut self,
         date: Date,
-        window: &mut gpui::Window,
+        window: &mut gpui_kit::Window,
         cx: &mut Context<'_, Self>,
     ) {
         if !self.is_interactive() {
@@ -206,7 +166,8 @@ impl CadenceView {
         }
         self.event_selection = super::EventSelection::Single;
         self.day_plan_previous_focus = window.focused(cx);
-        self.pending_scroll_minutes = Some(self.current_scroll_minutes());
+        self.pending_scroll_minutes =
+            (self.workspace == WorkspaceMode::Week).then(|| self.current_scroll_minutes());
         self.state.select_date(date);
         self.state.set_view_mode(CalendarViewMode::Day);
         self.day_plan_open = true;
@@ -221,7 +182,7 @@ impl CadenceView {
 
     pub(in crate::app) fn close_day_plan(
         &mut self,
-        window: &mut gpui::Window,
+        window: &mut gpui_kit::Window,
         cx: &mut Context<'_, Self>,
     ) {
         if !self.day_plan_open {

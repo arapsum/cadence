@@ -6,7 +6,29 @@ All notable Cadence releases are documented here. The format follows
 
 ## [Unreleased]
 
-No unreleased changes yet.
+### Added
+
+- Month calendar with date-specific event creation and Day plan links.
+- Gantt chart with one-day and seven-day scales for scheduled occurrences.
+- Go to date, workspace shortcuts, Agenda search and time totals by category.
+- All-day and multi-day events in the calendar, Gantt and Agenda.
+- Task inbox with drag scheduling on Week and Day, milestones, task links
+  and dependency warnings.
+- Named Gantt baselines with start, finish and duration comparisons.
+- Free-time suggestions, optional buffers and short-break warnings.
+- Saved filters combining categories with words from titles and notes.
+- iCalendar export and selective import with a conflict preview and Undo.
+- JSON backup export and restore controls with a pre-restore backup.
+
+### Changed
+
+- Use Rust 1.100.1, GPUI Kit 1.1.0 and the official GPUI 0.3.0 crate.
+
+### Fixed
+
+- Exclude a rescheduled recurring occurrence from its original date when
+  it has moved outside the requested range.
+- Keep SQLite and in-memory backup snapshots in a consistent order.
 
 ## [0.1.10] - 2026-09-01
 

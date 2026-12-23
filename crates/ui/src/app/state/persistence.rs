@@ -1,7 +1,5 @@
-use std::path::{Path, PathBuf};
-
-use gpui::{Context, Window};
-use gpui_component::WindowExt as _;
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::{Context, Window};
 
 use super::{CadenceView, RollbackViewState};
 #[cfg(not(test))]
@@ -77,9 +75,9 @@ impl CadenceView {
                 .title("Archive database and start fresh?")
                 .description("The unreadable database will be moved into a recovery folder. This cannot be undone from Cadence.")
                 .button_props(
-                    gpui_component::dialog::DialogButtonProps::default()
+                    gpui_kit::component::dialog::DialogButtonProps::default()
                         .ok_text("Archive and start fresh")
-                        .ok_variant(gpui_component::button::ButtonVariant::Danger)
+                        .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
                         .cancel_text("Keep database")
                         .show_cancel(true),
                 )
@@ -107,41 +105,6 @@ impl CadenceView {
                 .and_then(std::convert::identity);
             let _ = weak_view.update_in(cx, |view, window, cx| {
                 view.apply_loaded(result, window, cx);
-            });
-        }));
-    }
-
-    pub(in crate::app) fn export_backup(&mut self, window: &Window, cx: &Context<'_, Self>) {
-        if !self.is_interactive() {
-            return;
-        }
-        let directory = self
-            .storage_path
-            .parent()
-            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-        let receiver = cx.prompt_for_new_path(&directory, Some("cadence-backup.json"));
-        let storage = self.storage.clone();
-        let weak_view = cx.entity().downgrade();
-        self.export_task = Some(cx.spawn_in(window, async move |_, cx| {
-            let selected = receiver.await.ok().and_then(Result::ok).flatten();
-            let Some(path) = selected else {
-                return;
-            };
-            let result = storage
-                .export_to_path(path)
-                .recv()
-                .await
-                .map_err(|_| StorageError::Io("storage worker stopped unexpectedly".to_owned()))
-                .and_then(std::convert::identity);
-            let _ = weak_view.update(cx, |view, cx| match result {
-                Ok(()) => {
-                    view.error = None;
-                    cx.notify();
-                }
-                Err(error) => {
-                    view.error = Some(format!("Could not export backup: {error}"));
-                    cx.notify();
-                }
             });
         }));
     }
