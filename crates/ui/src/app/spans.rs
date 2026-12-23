@@ -455,7 +455,9 @@ impl Render for SpanEditor {
             .overflow_y_scroll()
             .child(field(
                 "Title",
-                Input::new(&self.title).aria_label("All-day event title"),
+                Input::new(&self.title)
+                    .id("all-day-event-title")
+                    .aria_label("All-day event title"),
             ))
             .child(
                 div()
@@ -463,11 +465,20 @@ impl Render for SpanEditor {
                     .gap_3()
                     .child(field(
                         "First day",
-                        DatePicker::new(&self.start).placeholder("First day"),
+                        DatePicker::new(&self.start)
+                            .placeholder("First day")
+                            .accessibility_label("First day"),
                     ))
                     .child(field(
                         "Last day",
-                        DatePicker::new(&self.last_day).placeholder("Last day"),
+                        div()
+                            .id("all-day-last-day")
+                            .debug_selector(|| "all-day-last-day".into())
+                            .child(
+                                DatePicker::new(&self.last_day)
+                                    .placeholder("Last day")
+                                    .accessibility_label("Last day"),
+                            ),
                     )),
             )
             .child(field(
@@ -593,8 +604,8 @@ impl CadenceView {
                                     .label("Delete")
                                     .on_click(move |_, window, app| {
                                         delete_owner
-                                            .update(app, |view, cx| {
-                                                view.confirm_span_delete(id, window, cx);
+                                            .update(app, |_, cx| {
+                                                Self::confirm_span_delete(id, window, cx);
                                             })
                                             .ok();
                                     }),
@@ -665,7 +676,7 @@ impl CadenceView {
         saved
     }
 
-    fn confirm_span_delete(&self, id: EventId, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn confirm_span_delete(id: EventId, window: &mut Window, cx: &mut Context<'_, Self>) {
         let owner = cx.entity().downgrade();
         window.open_alert_dialog(cx, move |alert, _, _| {
             let owner = owner.clone();
@@ -771,17 +782,26 @@ fn confirm_span_discard(window: &mut Window, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{SpanForm, SpanLayout};
+    use super::{CadenceView, SpanForm, SpanLayout};
     use cadence_core::planning::DateSpan;
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{
+        AppContext as _, Modifiers, TestAppContext, VisualTestContext, component::Root, px, size,
+    };
     use jiff::civil::{Date, date};
+
+    use crate::{
+        app::{actions, workspace::WorkspaceMode},
+        domain::{CategoryId, EventId},
+    };
 
     fn span(start: Date, end: Date) -> DateSpan {
         DateSpan {
-            id: Default::default(),
+            id: EventId::default(),
             title: "Conference".into(),
             start,
             end,
-            category_id: Default::default(),
+            category_id: CategoryId::default(),
             notes: None,
         }
     }
@@ -835,5 +855,79 @@ mod tests {
         assert_eq!((layout.lanes[0][0].start, layout.lanes[0][0].end), (0, 2));
         assert_eq!((layout.lanes[0][1].start, layout.lanes[0][1].end), (2, 5));
         assert_eq!(layout.hidden, [0, 1, 1, 0, 0]);
+    }
+
+    #[gpui_kit::test]
+    fn all_day_event_can_cross_weeks_and_be_deleted_and_restored(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        cx.update(actions::bind);
+        let first = date(2026, 12, 26);
+        let last = date(2026, 12, 29);
+        let mut captured = None;
+        let window = cx.open_window(size(px(1200.), px(800.)), |window, cx| {
+            let calendar = cx.new(|cx| CadenceView::new(window, cx));
+            captured = Some(calendar.clone());
+            Root::new(calendar, window, cx)
+        });
+        let calendar = captured.unwrap();
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        calendar.update_in(&mut cx, |view, window, cx| {
+            view.go_to_date(first, cx);
+            view.switch_workspace(WorkspaceMode::Month, window, cx);
+            view.open_span_editor(window, cx);
+        });
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        cx.update(|window, app| {
+            window.render_frame(app);
+            window.click("all-day-event-title", app);
+            window.input("Winter break", app);
+        });
+        let last_picker = cx.debug_bounds("all-day-last-day").unwrap();
+        cx.simulate_click(last_picker.center(), Modifiers::none());
+        cx.update(|window, app| {
+            window.render_frame(app);
+            window.click(format!("calendar-{last}-0-4"), app);
+        });
+        cx.run_until_parked();
+        cx.update(|window, app| window.click("all-day-event-save", app));
+        let saved = calendar.read_with(&cx, |view, _| {
+            let [saved] = view.repository.planning().spans.as_slice() else {
+                panic!("the all-day editor should save one event");
+            };
+            assert_eq!(saved.title, "Winter break");
+            assert_eq!((saved.start, saved.end), (first, last.tomorrow().unwrap()));
+            saved.clone()
+        });
+
+        let first_segment = format!("all-day-span-{}-{first}", saved.id).leak();
+        let second_segment =
+            format!("all-day-span-{}-{}", saved.id, first.tomorrow().unwrap()).leak();
+        cx.update(TestWindowExt::render_frame);
+        assert!(cx.debug_bounds(first_segment).is_some());
+        let continuation = cx.debug_bounds(second_segment).unwrap();
+        cx.simulate_click(continuation.center(), Modifiers::none());
+        cx.update(|window, app| {
+            window.render_frame(app);
+            window.click("all-day-event-delete", app);
+            assert_eq!(window.find("ok").label(), Some("Delete"));
+            window.click("ok", app);
+        });
+        calendar.read_with(&cx, |view, _| {
+            assert_eq!(view.repository.planning().spans, []);
+        });
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        cx.update(TestWindowExt::render_frame);
+        assert!(cx.debug_bounds(first_segment).is_none());
+        cx.update(|window, app| window.click("undo", app));
+        calendar.read_with(&cx, |view, _| {
+            assert_eq!(view.repository.planning().spans, [saved]);
+        });
+        cx.update(TestWindowExt::render_frame);
+        assert!(cx.debug_bounds(first_segment).is_some());
+        assert!(cx.debug_bounds(second_segment).is_some());
     }
 }
