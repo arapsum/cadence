@@ -1,5 +1,6 @@
 //! Planning records shared by the calendar, backups and interchange.
 
+pub mod availability;
 pub mod filters;
 pub mod ical;
 pub mod tasks;
@@ -34,6 +35,8 @@ impl DateSpan {
 #[serde(default)]
 pub struct PlanningData {
     pub spans: Vec<DateSpan>,
+    /// Desired break between scheduled events, in minutes. Zero disables the buffer.
+    pub buffer_minutes: u16,
     pub filters: filters::SavedFilters,
     pub ical_uids: std::collections::BTreeMap<EventId, String>,
     pub tasks: tasks::TaskBoard,
@@ -42,6 +45,9 @@ pub struct PlanningData {
 impl PlanningData {
     pub(crate) fn validate(&self, categories: &[Category], events: &[Event]) -> Result<(), String> {
         let known = |id| categories.iter().any(|category| category.id() == id);
+        if self.buffer_minutes > 120 {
+            return Err("Choose a buffer of at most two hours.".into());
+        }
         self.filters.validate(categories)?;
         self.tasks.validate()?;
         if self.tasks.items.iter().any(|task| !known(task.category_id)) {
