@@ -7,7 +7,7 @@ pub mod report;
 pub mod tasks;
 pub mod templates;
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -43,7 +43,9 @@ pub struct PlanningData {
     /// Desired break between scheduled events, in minutes. Zero disables the buffer.
     pub buffer_minutes: u16,
     pub filters: filters::SavedFilters,
-    pub ical_uids: std::collections::BTreeMap<EventId, String>,
+    pub ical_uids: BTreeMap<EventId, String>,
+    /// Recurring weekly allowances in minutes, keyed by category.
+    pub weekly_budgets: BTreeMap<CategoryId, u16>,
     pub tasks: tasks::TaskBoard,
     pub templates: Vec<templates::EventTemplate>,
 }
@@ -53,6 +55,14 @@ impl PlanningData {
         let known = |id| categories.iter().any(|category| category.id() == id);
         if self.buffer_minutes > 120 {
             return Err("Choose a buffer of at most two hours.".into());
+        }
+        for (&id, minutes) in &self.weekly_budgets {
+            if !known(id) || !(1..=report::WEEK_MINUTES).contains(minutes) {
+                return Err(
+                    "A weekly budget needs a valid category and between 1 minute and 168 hours."
+                        .into(),
+                );
+            }
         }
         self.filters.validate(categories)?;
         self.tasks.validate()?;
@@ -84,6 +94,7 @@ impl PlanningData {
     #[must_use]
     pub fn category_usage(&self, id: CategoryId) -> usize {
         self.filters.category_usage(id)
+            + usize::from(self.weekly_budgets.contains_key(&id))
             + self
                 .templates
                 .iter()
@@ -104,6 +115,10 @@ impl PlanningData {
 
     pub fn replace_category(&mut self, from: CategoryId, to: CategoryId) {
         self.filters.replace_category(from, to);
+        if let Some(limit) = self.weekly_budgets.remove(&from) {
+            // Reassigning events must not overwrite an existing target budget.
+            self.weekly_budgets.entry(to).or_insert(limit);
+        }
         for template in &mut self.templates {
             if template.category_id == from {
                 template.category_id = to;

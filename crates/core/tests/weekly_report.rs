@@ -79,3 +79,30 @@ fn local_week_counts_rescheduled_and_hidden_work_on_the_actual_date() {
     assert_eq!(empty.daily_minutes, [0; 7]);
     assert_eq!(empty.event_count, 0);
 }
+
+#[test]
+fn allowances_track_overruns_and_follow_the_remaining_category() {
+    let mut repo = report_calendar();
+    let day = date(2026, 12, 31);
+    let report = WeeklyReport::read(&repo, day).unwrap();
+    let studio = report.categories[0].category.id();
+    let calls = report.categories[1].category.id();
+    assert_eq!(report.categories[0].remaining_minutes(), None);
+    repo.planning_mut().weekly_budgets.insert(studio, 210);
+    repo.planning_mut().weekly_budgets.insert(calls, 120);
+    let report = WeeklyReport::read(&repo, day).unwrap();
+    assert_eq!(report.categories[0].remaining_minutes(), Some(-15));
+    assert_eq!(report.categories[1].remaining_minutes(), Some(40));
+    let mut data = repo.snapshot().unwrap();
+    let copy = serde_json::to_string(&data.planning).unwrap();
+    assert_eq!(data.planning, serde_json::from_str(&copy).unwrap());
+    data.planning.replace_category(studio, calls);
+    assert_eq!(data.planning.weekly_budgets.len(), 1);
+    assert_eq!(data.planning.weekly_budgets[&calls], 120);
+    data.planning.replace_category(calls, studio);
+    assert_eq!(data.planning.weekly_budgets[&studio], 120);
+    for value in [0, 10_081] {
+        data.planning.weekly_budgets.insert(studio, value);
+        assert!(InMemoryRepository::from_snapshot(&data).is_err());
+    }
+}
