@@ -350,7 +350,11 @@ impl CadenceView {
                                     .text_sm()
                                     .child("Capture the dates and events visible in Gantt."),
                             )
-                            .child(Input::new(&name_content).aria_label("Baseline name")),
+                            .child(
+                                Input::new(&name_content)
+                                    .id("baseline-name")
+                                    .aria_label("Baseline name"),
+                            ),
                     )
                 })
                 .footer(

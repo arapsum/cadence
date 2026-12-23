@@ -446,3 +446,92 @@ fn ical_preview_switches_overlapping_choices_and_undo_restores_the_plan(cx: &mut
         assert_eq!(view.repository.snapshot().unwrap(), before);
     });
 }
+
+#[gpui_kit::test]
+fn gantt_saves_the_visible_plan_without_changing_task_links(cx: &mut TestAppContext) {
+    use crate::domain::{EventId, OccurrenceId};
+    use cadence_core::planning::{
+        DateSpan,
+        tasks::{PlanningTask, ScheduleItemId, TaskDependency, TaskKind},
+    };
+    use gpui_kit::test::TestWindowExt as _;
+
+    let (calendar, mut cx) = fixture(cx, 1100., 760.);
+    let (task, milestone, span) = (EventId::new(), EventId::new(), EventId::new());
+    let link = TaskDependency {
+        predecessor: task,
+        successor: milestone,
+    };
+    let start = date(2027, 1, 4);
+    calendar.update_in(&mut cx, |view, window, cx| {
+        let category_id = view.repository.categories().unwrap()[0].id();
+        let plan = view.repository.planning_mut();
+        plan.tasks.items.extend([
+            PlanningTask {
+                id: task,
+                title: "Revise draft".into(),
+                category_id,
+                kind: TaskKind::Timed {
+                    duration_minutes: Some(45),
+                },
+            },
+            PlanningTask {
+                id: milestone,
+                title: "Publish".into(),
+                category_id,
+                kind: TaskKind::Milestone {
+                    date: date(2027, 1, 6),
+                },
+            },
+        ]);
+        plan.tasks.dependencies.push(link);
+        plan.spans.push(DateSpan {
+            id: span,
+            title: "Editing".into(),
+            start,
+            end: date(2027, 1, 6),
+            category_id,
+            notes: None,
+        });
+        view.go_to_date(start, cx);
+        assert!(view.schedule_task(task, start, jiff::civil::time(10, 0, 0, 0), window, cx));
+    });
+    draw(&mut cx);
+    click(&mut cx, "view-gantt");
+    assert!(cx.debug_bounds("gantt-milestone").is_some());
+    assert!(cx.debug_bounds("gantt-plan-row").is_some());
+    click(&mut cx, "gantt-save-baseline");
+    cx.update(|window, app| {
+        window.click("baseline-name", app);
+        window.input("Editorial plan", app);
+        window.click("baseline-save", app);
+    });
+    draw(&mut cx);
+    calendar.read_with(&cx, |view, _| {
+        let board = &view.repository.planning().tasks;
+        assert_eq!(board.dependencies, [link]);
+        let [saved] = board.baselines.as_slice() else {
+            panic!("expected one saved baseline")
+        };
+        assert_eq!(view.task_ui.baseline, Some(saved.id));
+        assert_eq!(saved.name, "Editorial plan");
+        assert_eq!(saved.start, start);
+        assert_eq!(saved.end, date(2027, 1, 11));
+        let ids: Vec<_> = saved.entries.iter().map(|entry| entry.id).collect();
+        assert_eq!(
+            ids,
+            [
+                ScheduleItemId::Occurrence(OccurrenceId::Standalone(task)),
+                ScheduleItemId::Span(span),
+                ScheduleItemId::Milestone(milestone),
+            ]
+        );
+    });
+    calendar.update_in(&mut cx, CadenceView::undo);
+    calendar.read_with(&cx, |view, _| {
+        let board = &view.repository.planning().tasks;
+        assert_eq!(board.baselines, []);
+        assert_eq!(board.dependencies, [link]);
+        assert!(view.repository.event(task).unwrap().is_some());
+    });
+}
