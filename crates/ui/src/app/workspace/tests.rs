@@ -51,6 +51,10 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 #[gpui_kit::test]
 fn month_and_gantt_drill_down_at_the_minimum_window_size(cx: &mut TestAppContext) {
     let (calendar, mut cx) = fixture(cx, 640., 480.);
+    assert!(
+        cx.debug_bounds("planning-menu").unwrap().right()
+            < cx.debug_bounds("new-event").unwrap().left()
+    );
     click(&mut cx, "view-month");
     let calendar_bounds = cx.debug_bounds("month-calendar").unwrap();
     assert!(calendar_bounds.size.height > px(300.));
@@ -258,4 +262,61 @@ fn saved_filter_applies_to_every_workspace_until_cleared(cx: &mut TestAppContext
         assert_eq!(saved.entries[0].name, "Technical prep");
         assert!(view.planning_surface().unwrap().events.len() > 10);
     });
+}
+
+#[gpui_kit::test]
+fn finder_saves_a_buffer_and_books_the_requested_duration(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 1100., 820.);
+    calendar.update_in(&mut cx, |view, _, _| {
+        view.now = "2026-12-19T00:00:00Z".parse().unwrap();
+    });
+    cx.simulate_keystrokes("ctrl-shift-f");
+    draw(&mut cx);
+    click(&mut cx, "finder-length-45");
+    click(&mut cx, "finder-buffer-15");
+    click(&mut cx, "save-buffer");
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.repository.planning().buffer_minutes, 15);
+    });
+    // Let the sheet finish sliding before hitting the newly positioned row.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(350));
+    cx.run_until_parked();
+    draw(&mut cx);
+    click(&mut cx, "book-opening-0");
+    assert!(cx.debug_bounds("event-editor-form").is_some());
+    assert!(cx.debug_bounds("buffer-notice").is_none());
+    cx.simulate_input("First opening");
+    draw(&mut cx);
+    cx.update(|window, app| window.click("event-save", app));
+    calendar.read_with(&cx, |view, _| {
+        let day = DateRange::day(date(2026, 12, 20)).unwrap();
+        let event = view
+            .repository
+            .events(day)
+            .unwrap()
+            .into_iter()
+            .find(|event| event.title() == "First opening")
+            .expect("saved suggested event");
+        assert_eq!(event.start_time(), jiff::civil::time(6, 0, 0, 0));
+        assert_eq!(event.end_time(), jiff::civil::time(6, 45, 0, 0));
+    });
+}
+
+#[gpui_kit::test]
+fn editor_previews_short_breaks_without_changing_the_schedule(cx: &mut TestAppContext) {
+    let (calendar, mut cx) = fixture(cx, 1100., 820.);
+    calendar.update_in(&mut cx, |view, window, cx| {
+        view.repository.planning_mut().buffer_minutes = 15;
+        view.new_event_between(
+            date(2026, 12, 20),
+            jiff::civil::time(6, 15, 0, 0),
+            jiff::civil::time(7, 25, 0, 0),
+            window,
+            cx,
+        );
+    });
+    draw(&mut cx);
+    assert!(cx.debug_bounds("buffer-notice").is_some());
 }

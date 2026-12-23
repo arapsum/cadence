@@ -44,6 +44,9 @@ impl Render for CadenceView {
             .on_action(cx.listener(|this, _: &actions::NewEvent, window, cx| {
                 this.new_event(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &actions::FindTime, window, cx| {
+                this.open_finder(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &actions::OpenAgenda, window, cx| {
                 this.open_agenda(window, cx);
             }))

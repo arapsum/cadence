@@ -66,22 +66,7 @@ impl CadenceView {
             self.settings.day_end(),
             self.settings.snap_interval().minutes(),
         );
-        self.open_editor(
-            EditorMode::Create,
-            &FormDraft {
-                title: String::new(),
-                notes: String::new(),
-                date,
-                start_time,
-                end_time,
-                category_id: self.default_category(),
-                recurrence: None,
-                ends_on: None,
-                reminder: None,
-            },
-            window,
-            cx,
-        );
+        self.new_event_between(date, start_time, end_time, window, cx);
     }
 
     pub(in crate::app) fn new_event_at(
@@ -98,6 +83,17 @@ impl CadenceView {
             .checked_add(jiff::SignedDuration::from_hours(1))
             .unwrap_or_else(|_| self.settings.day_end())
             .min(self.settings.day_end());
+        self.new_event_between(date, start_time, end_time, window, cx);
+    }
+
+    pub(in crate::app) fn new_event_between(
+        &mut self,
+        date: Date,
+        start_time: Time,
+        end_time: Time,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.open_editor(
             EditorMode::Create,
             &FormDraft {
@@ -148,8 +144,11 @@ impl CadenceView {
         };
         let settings = self.settings.clone();
         let editor = cx.new(|cx| EventEditor::new(mode, draft, categories, &settings, window, cx));
-        editor.update(cx, |editor, cx| editor.subscribe(window, cx));
         let owner = cx.entity().downgrade();
+        editor.update(cx, |editor, cx| {
+            editor.owner = Some(owner.clone());
+            editor.subscribe(window, cx);
+        });
         let content_editor = editor.clone();
         let ok_editor = editor.clone();
         let cancel_editor = editor.clone();

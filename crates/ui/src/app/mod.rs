@@ -1,6 +1,7 @@
 pub mod actions;
 mod agenda;
 pub mod appearance;
+mod availability;
 mod bulk_delete;
 pub mod categories;
 pub mod day;

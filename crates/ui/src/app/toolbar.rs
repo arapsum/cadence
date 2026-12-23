@@ -156,6 +156,7 @@ pub(super) fn render_titlebar_actions(
             )
         })
         .when(show_today, |this| this.child(today_button))
+        .child(planning_menu(interactive, cx))
         .child(new_event_button)
         .child(render_overflow_menu(view, show_filter, show_today, cx));
 
@@ -222,6 +223,59 @@ fn render_bulk_selection_actions(
                 })),
         )
         .into_any_element()
+}
+
+fn planning_menu(interactive: bool, cx: &Context<'_, CadenceView>) -> impl IntoElement {
+    let owner = cx.entity().downgrade();
+    Button::new("planning-menu")
+        .debug_selector(|| "planning-menu".into())
+        .outline()
+        .small()
+        .disabled(!interactive)
+        .label("Plan")
+        .icon(IconName::ChevronDown)
+        .tooltip("Free time, saved filters, tasks and all-day events")
+        .dropdown_menu(move |menu, _, _| {
+            let filters_owner = owner.clone();
+            let tasks_owner = owner.clone();
+            let span_owner = owner.clone();
+            let finder = owner.clone();
+            menu.item(
+                PopupMenuItem::new("Find free time…").on_click(move |_, window, app| {
+                    finder
+                        .update(app, |view, cx| view.open_finder(window, cx))
+                        .ok();
+                }),
+            )
+            .item(
+                PopupMenuItem::new("Saved filters…")
+                    .disabled(!interactive)
+                    .on_click(move |_, window, app| {
+                        filters_owner
+                            .update(app, |view, cx| view.open_filters(window, cx))
+                            .ok();
+                    }),
+            )
+            .item(
+                PopupMenuItem::new("Task inbox")
+                    .disabled(!interactive)
+                    .on_click(move |_, window, app| {
+                        tasks_owner
+                            .update(app, |view, cx| view.open_tasks(window, cx))
+                            .ok();
+                    }),
+            )
+            .item(
+                PopupMenuItem::new("New all-day event…")
+                    .icon(IconName::Calendar)
+                    .disabled(!interactive)
+                    .on_click(move |_, window, app| {
+                        span_owner
+                            .update(app, |view, cx| view.open_span_editor(window, cx))
+                            .ok();
+                    }),
+            )
+        })
 }
 
 fn render_overflow_menu(
@@ -393,9 +447,6 @@ fn add_secondary_items(
     window: &mut Window,
     cx: &mut gpui_kit::Context<'_, PopupMenu>,
 ) -> PopupMenu {
-    let filters_owner = owner.clone();
-    let tasks_owner = owner.clone();
-    let span_owner = owner.clone();
     let agenda_owner = owner.clone();
     let appearance_owner = owner.clone();
     let settings_owner = owner.clone();
@@ -403,34 +454,6 @@ fn add_secondary_items(
     let selection_owner = owner.clone();
     let menu = menu
         .separator()
-        .item(
-            PopupMenuItem::new("Saved filters…")
-                .disabled(!interactive)
-                .on_click(move |_, window, app| {
-                    filters_owner
-                        .update(app, |view, cx| view.open_filters(window, cx))
-                        .ok();
-                }),
-        )
-        .item(
-            PopupMenuItem::new("Task inbox")
-                .disabled(!interactive)
-                .on_click(move |_, window, app| {
-                    tasks_owner
-                        .update(app, |view, cx| view.open_tasks(window, cx))
-                        .ok();
-                }),
-        )
-        .item(
-            PopupMenuItem::new("New all-day event…")
-                .icon(IconName::Calendar)
-                .disabled(!interactive)
-                .on_click(move |_, window, app| {
-                    span_owner
-                        .update(app, |view, cx| view.open_span_editor(window, cx))
-                        .ok();
-                }),
-        )
         .item(
             PopupMenuItem::new("Select events")
                 .disabled(!interactive || !selectable_events)

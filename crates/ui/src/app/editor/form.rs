@@ -108,6 +108,7 @@ impl SelectItem for TimeOption {
 }
 
 pub(in crate::app::editor) struct EventEditor {
+    pub(super) owner: Option<gpui_kit::WeakEntity<super::super::state::CadenceView>>,
     mode: EditorMode,
     initial: FormDraft,
     title: Entity<InputState>,
@@ -353,6 +354,7 @@ impl EventEditor {
         });
 
         Self {
+            owner: None,
             mode,
             initial: draft.clone(),
             title,
@@ -684,6 +686,34 @@ impl EventEditor {
     }
 }
 
+impl EventEditor {
+    fn buffer_notice(&self, cx: &App) -> Option<String> {
+        use crate::store::TimetableRepository as _;
+        let owner = self.owner.as_ref()?.upgrade()?;
+        let repo = &owner.read(cx).repository;
+        let buffer = repo.planning().buffer_minutes;
+        if buffer == 0 {
+            return None;
+        }
+        let draft = self.form(cx);
+        if draft.end_time <= draft.start_time {
+            return None;
+        }
+        let range = crate::domain::DateRange::day(draft.date).ok()?;
+        let events = repo.occurrences(range).ok()?;
+        let short = events.iter().any(|event| {
+            !matches!(self.mode, EditorMode::Edit(id) if id == event.id())
+                && cadence_core::planning::availability::short_buffer(
+                    event,
+                    draft.start_time,
+                    draft.end_time,
+                    buffer,
+                )
+        });
+        short.then(|| format!("This date leaves less than your {buffer}-minute buffer. Adjust the times or save anyway."))
+    }
+}
+
 impl Render for EventEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         if self.focus_title {
@@ -739,6 +769,15 @@ impl Render for EventEditor {
                         errors.end_time,
                     )),
             )
+            .when_some(self.buffer_notice(cx), |this, message| {
+                this.child(
+                    div()
+                        .debug_selector(|| "buffer-notice".into())
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(message),
+                )
+            })
             .when_some(errors.conflict, |this, error| {
                 this.child(
                     div()
