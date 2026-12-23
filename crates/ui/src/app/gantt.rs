@@ -1,3 +1,8 @@
+mod planning;
+
+use std::collections::HashMap;
+
+use cadence_core::planning::tasks::{BaselineEntry, ScheduleItemId};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -10,7 +15,7 @@ use jiff::civil::{Date, Time, Weekday};
 use crate::domain::{CategoryColor, ClockFormat, EventOccurrence, format_time};
 
 use super::{
-    presentation::{dates_in_range, local_date_time},
+    presentation::{SurfaceSnapshot, dates_in_range, local_date_time},
     state::CadenceView,
     style::category_palette,
 };
@@ -87,15 +92,8 @@ pub(super) fn render(
     } else {
         208.0
     };
-    let rows = snapshot
-        .events
-        .iter()
-        .enumerate()
-        .filter_map(|(index, event)| {
-            let bar = axis.bar(event.date(), event.start_time(), event.end_time())?;
-            Some(render_event_row(view, event, index, bar, label_width, cx))
-        })
-        .collect::<Vec<_>>();
+    let plan = planning::ChartPlan::new(view, snapshot.range);
+    let (rows, timeline_positions) = render_rows(view, snapshot, &axis, &plan, label_width, cx);
     let empty = rows.is_empty();
     let scroll_id = format!("gantt-scroll-{scale:?}-{}", snapshot.range.start());
 
@@ -105,6 +103,7 @@ pub(super) fn render(
         .v_flex()
         .flex_1()
         .min_h_0()
+        .child(planning::render_controls(view, plan.baseline, cx))
         .child(render_header(view, &axis, today.0, now, label_width, cx))
         .child(
             div()
@@ -119,8 +118,16 @@ pub(super) fn render(
                     this.child(
                         div()
                             .v_flex()
+                            .relative()
                             .flex_1()
                             .min_h_0()
+                            .child(planning::render_links(
+                                view,
+                                &timeline_positions,
+                                &plan,
+                                label_width,
+                                cx,
+                            ))
                             .children(rows)
                             .overflow_y_scrollbar()
                             .id(scroll_id),
@@ -128,6 +135,94 @@ pub(super) fn render(
                 }),
         )
         .into_any_element()
+}
+
+type TimelinePositions = HashMap<crate::domain::EventId, (u16, BarSpan)>;
+
+fn render_rows(
+    view: &CadenceView,
+    snapshot: &SurfaceSnapshot,
+    axis: &TimeAxis,
+    plan: &planning::ChartPlan<'_>,
+    label_width: f32,
+    cx: &Context<'_, CadenceView>,
+) -> (Vec<AnyElement>, TimelinePositions) {
+    let mut timeline_positions = HashMap::new();
+    let mut rows = Vec::new();
+    for (index, event) in snapshot.events.iter().enumerate() {
+        let id = ScheduleItemId::Occurrence(event.id());
+        let Some(bar) = axis.bar(event.date(), event.start_time(), event.end_time()) else {
+            continue;
+        };
+        if let Some(id) = planning::task_identity(id)
+            && let Ok(row) = u16::try_from(rows.len())
+        {
+            timeline_positions.insert(id, (row, bar));
+        }
+        let previous = plan.previous(id);
+        let comparison = RowComparison {
+            previous,
+            baseline_bar: previous
+                .and_then(|entry| planning::entry_bar(axis, entry, snapshot.range)),
+            warning: plan.warning(id),
+            historical: false,
+        };
+        rows.push(render_event_row(
+            view,
+            event,
+            index,
+            bar,
+            label_width,
+            comparison,
+            cx,
+        ));
+    }
+    for entry in &plan.current {
+        if matches!(entry.id, ScheduleItemId::Occurrence(_)) {
+            continue;
+        }
+        let Some(bar) = planning::entry_bar(axis, entry, snapshot.range) else {
+            continue;
+        };
+        if let Some(id) = planning::task_identity(entry.id)
+            && let Ok(row) = u16::try_from(rows.len())
+        {
+            timeline_positions.insert(id, (row, bar));
+        }
+        let previous = plan.previous(entry.id);
+        rows.push(planning::render_plan_row(
+            view,
+            entry,
+            bar,
+            RowComparison {
+                previous,
+                baseline_bar: previous
+                    .and_then(|old| planning::entry_bar(axis, old, snapshot.range)),
+                warning: plan.warning(entry.id),
+                historical: false,
+            },
+            label_width,
+            cx,
+        ));
+    }
+    for entry in plan.historical_rows(view, snapshot.range) {
+        if let Some(bar) = planning::entry_bar(axis, entry, snapshot.range) {
+            rows.push(planning::render_plan_row(
+                view,
+                entry,
+                bar,
+                RowComparison {
+                    previous: None,
+                    baseline_bar: None,
+                    warning: None,
+                    historical: true,
+                },
+                label_width,
+                cx,
+            ));
+        }
+    }
+    (rows, timeline_positions)
 }
 
 fn render_header(
@@ -301,12 +396,21 @@ fn timeline_line(position: f32, color: gpui_kit::Hsla) -> gpui_kit::Div {
         .bg(color)
 }
 
+#[derive(Clone, Copy)]
+struct RowComparison<'a> {
+    previous: Option<&'a BaselineEntry>,
+    baseline_bar: Option<BarSpan>,
+    warning: Option<&'a str>,
+    historical: bool,
+}
+
 fn render_event_row(
     view: &CadenceView,
     event: &EventOccurrence,
     index: usize,
     bar: BarSpan,
     label_width: f32,
+    comparison: RowComparison<'_>,
     cx: &Context<'_, CadenceView>,
 ) -> AnyElement {
     let id = event.id();
@@ -333,20 +437,36 @@ fn render_event_row(
     } else {
         ""
     };
-    let tooltip = format!(
+    let mut tooltip = format!(
         "{title}\n{category_name} · {} · {time}{recurring}",
         date.strftime("%a, %b %-d")
     );
-    let accessible_label = format!(
+    if let Some(previous) = comparison.previous {
+        tooltip.push('\n');
+        tooltip.push_str(&planning::format_baseline_tooltip(previous, event));
+    }
+    if let Some(warning) = comparison.warning {
+        tooltip.push('\n');
+        tooltip.push_str(warning);
+    }
+    let mut accessible_label = format!(
         "{title}, {category_name}, {}, {time}{recurring}",
         date.strftime("%A, %B %-d")
     );
-    let subtitle = match view.gantt_scale {
+    let color = comparison.warning.map_or(palette.indicator, |warning| {
+        accessible_label.push_str(", ");
+        accessible_label.push_str(warning);
+        cx.theme().warning
+    });
+    let mut subtitle = match view.gantt_scale {
         GanttScale::Week if label_width > COMPACT_LABEL_WIDTH => {
             format!("{} · {time}", date.strftime("%a"))
         }
         _ => time,
     };
+    if comparison.warning.is_some() {
+        subtitle.insert_str(0, "⚠ ");
+    }
 
     div()
         .id(format!("gantt-event-{id:?}"))
@@ -391,14 +511,8 @@ fn render_event_row(
                 }
             }),
         )
-        .child(render_event_label(
-            title,
-            subtitle,
-            label_width,
-            palette.indicator,
-            cx,
-        ))
-        .child(render_bar(bar, palette.indicator))
+        .child(render_event_label(title, subtitle, label_width, color, cx))
+        .child(render_bar(bar, comparison.baseline_bar, color, cx))
         .into_any_element()
 }
 
@@ -432,18 +546,26 @@ fn render_event_label(
         )
 }
 
-fn render_bar(bar: BarSpan, color: gpui_kit::Hsla) -> impl IntoElement {
-    div().relative().flex_1().min_w_0().overflow_hidden().child(
-        div()
-            .absolute()
-            .left(relative(bar.left))
-            .w(relative(bar.width))
-            .min_w(px(1.0))
-            .top(px(16.0))
-            .h(px(13.0))
-            .rounded_sm()
-            .bg(color),
-    )
+fn render_bar(
+    bar: BarSpan,
+    baseline: Option<BarSpan>,
+    color: gpui_kit::Hsla,
+    cx: &Context<'_, CadenceView>,
+) -> impl IntoElement {
+    div()
+        .relative()
+        .flex_1()
+        .min_w_0()
+        .overflow_hidden()
+        .child(planning::render_mark(bar, false, color, 16.0))
+        .when_some(baseline, |this, bar| {
+            this.child(planning::render_mark(
+                bar,
+                false,
+                cx.theme().muted_foreground,
+                32.0,
+            ))
+        })
 }
 
 fn render_empty(view: &CadenceView, cx: &Context<'_, CadenceView>) -> impl IntoElement {

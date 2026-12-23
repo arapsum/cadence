@@ -10,7 +10,7 @@ use gpui_kit::component::{
 use gpui_kit::{AnyElement, Context, IntoElement, Window, div, prelude::*, px};
 
 use crate::{
-    domain::OccurrenceId,
+    domain::{EventId, OccurrenceId},
     store::TimetableRepository,
 };
 
@@ -22,6 +22,7 @@ pub(super) use drag::{InboxDrag, TaskDropPreview, render_drop_preview};
 pub(super) struct TaskUi {
     open: bool,
     show_all: bool,
+    pub(super) baseline: Option<EventId>,
     pub(super) drop_preview: Option<TaskDropPreview>,
 }
 
