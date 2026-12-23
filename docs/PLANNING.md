@@ -4,6 +4,8 @@ This December 2026 comparison uses the products’ own documentation. It compare
 workflows and feature coverage. The priorities reflect Cadence’s local-first,
 single-user timetable and the cost of changing how it stores events.
 
+The [second benchmark](PLANNING_2.md) covers twelve further workflows for tasks, scheduling and weekly reporting.
+
 ## Sixteen additions
 
 All sixteen features are implemented in this development build. Each row links
