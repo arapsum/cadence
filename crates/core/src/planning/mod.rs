@@ -7,7 +7,12 @@ pub mod report;
 pub mod tasks;
 pub mod templates;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashSet},
+    fs::{self, OpenOptions},
+    io::Write,
+    path::Path,
+};
 
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -135,4 +140,26 @@ impl PlanningData {
             }
         }
     }
+}
+
+/// Both calendar and report exports must leave existing files alone.
+fn write_new_export(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                "That file already exists. Choose a new name for the export.".to_owned()
+            } else {
+                error.to_string()
+            }
+        })?;
+    let result = file.write_all(bytes).and_then(|()| file.sync_all());
+    if let Err(error) = result {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(error.to_string());
+    }
+    Ok(())
 }

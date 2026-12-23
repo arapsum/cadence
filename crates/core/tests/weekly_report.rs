@@ -106,3 +106,37 @@ fn allowances_track_overruns_and_follow_the_remaining_category() {
         assert!(InMemoryRepository::from_snapshot(&data).is_err());
     }
 }
+
+#[test]
+fn csv_preserves_local_dates_quotes_names_and_refuses_to_overwrite() {
+    let mut repo = report_calendar();
+    let date = date(2027, 1, 1);
+    let id = WeeklyReport::read(&repo, date).unwrap().categories[0]
+        .category
+        .id();
+    repo.planning_mut().weekly_budgets.insert(id, 195);
+    let extra = Category::new(
+        CategoryId::new(),
+        "=Écrire, \"notes\"",
+        CategoryColor::Blue,
+        true,
+    )
+    .unwrap();
+    repo.create_category(extra).unwrap();
+    let report = WeeklyReport::read(&repo, date).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("week.csv");
+    report.export_csv(&path).unwrap();
+    let contents = std::fs::read_to_string(&path).unwrap();
+    assert!(contents.starts_with(
+        "Category,2026-12-28,2026-12-29,2026-12-30,2026-12-31,2027-01-01,2027-01-02,2027-01-03,"
+    ));
+    assert!(contents.contains("\"Studio\",45,45,0,0,45,45,45,225,195,-30\r\n"));
+    assert!(contents.contains("\"Calls\",0,0,0,0,80,0,0,80,,\r\n"));
+    assert!(contents.contains("\"'=Écrire, \"\"notes\"\"\","));
+    assert!(contents.ends_with("Week total,45,45,0,0,125,45,45,305,,\r\n"));
+    assert!(!contents.contains("Daily practice"));
+    std::fs::write(&path, b"keep").unwrap();
+    assert!(report.export_csv(&path).is_err());
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "keep");
+}

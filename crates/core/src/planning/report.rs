@@ -1,4 +1,6 @@
 //! Scheduled minutes in one local calendar week.
+mod csv;
+
 use std::collections::HashMap;
 
 use jiff::civil::Date;

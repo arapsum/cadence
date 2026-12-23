@@ -1,9 +1,4 @@
-use std::{
-    collections::HashMap,
-    fs::{self, OpenOptions},
-    io::Write,
-    path::Path,
-};
+use std::{collections::HashMap, path::Path};
 
 use jiff::{
     Timestamp,
@@ -135,26 +130,7 @@ pub fn export_to_path(
     timestamp: Timestamp,
 ) -> Result<(), String> {
     let contents = export_calendar(snapshot, timestamp)?;
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::AlreadyExists {
-                "That file already exists. Choose a new name to export your calendar.".to_owned()
-            } else {
-                error.to_string()
-            }
-        })?;
-    let result = file
-        .write_all(contents.as_bytes())
-        .and_then(|()| file.sync_all());
-    if let Err(error) = result {
-        drop(file);
-        let _ = fs::remove_file(path);
-        return Err(error.to_string());
-    }
-    Ok(())
+    crate::planning::write_new_export(path, contents.as_bytes())
 }
 
 fn first_matching_date(mut date: Date, rule: RecurrenceRule) -> Option<Date> {
