@@ -5,10 +5,11 @@ of events or compare scheduled durations on a Gantt chart. Cadence uses Rust,
 [GPUI 0.3.0](https://crates.io/crates/gpui/0.3.0) and
 [GPUI Kit 1.1.0](https://github.com/longbridge/gpui-kit/releases/tag/v1.1.0).
 
-The supported target is Ubuntu 26.04 LTS on x86_64 under Wayland. See the
-[planning benchmark](docs/PLANNING.md) for the sixteen features in this
-development build and the GPUI library comparison. The [user guide](docs/USER_GUIDE.md)
-walks through the new **Plan** menu and calendar controls.
+The supported target is Ubuntu 26.04 LTS on x86_64 under Wayland. The
+[first benchmark](docs/PLANNING.md) covers sixteen planning features and
+compares GPUI libraries. The [second benchmark](docs/PLANNING_2.md) covers
+twelve additions for task tracking, scheduling and weekly reports. The
+[user guide](docs/USER_GUIDE.md) explains how to use the development build.
 
 ## What it does
 
@@ -20,13 +21,18 @@ walks through the new **Plan** menu and calendar controls.
 - Compare scheduled events on a **Gantt** chart with one-day and seven-day
   scales. Select a row to inspect or edit that occurrence.
 - Add all-day events and multi-day blocks across weeks with **Plan → New
-  all-day event…**.
-- Capture work in the **Task inbox**. Drag a task onto Week or Day, or
-  schedule it by date and start time.
+  all-day event…**. Mark each one free or busy for scheduling suggestions.
+- Set priorities, deadlines and checklists in the **Task inbox**. Drag a task
+  onto Week or Day, or schedule it by date and time. Complete or reopen tasks
+  while keeping their calendar history.
 - Add milestone dates, link tasks and spot dependency problems in Gantt.
   Save a named baseline to compare start times, finishes and durations.
-- Find free time across all categories, preview optional breaks and open the
-  event editor at a suggested time.
+- Set working hours and days off, then find free time across all categories.
+  Preview optional breaks and open the event editor at a suggested time.
+- Reuse a timed event with **Plan → Event templates…**. Adjust the details
+  before saving it on another date.
+- Compare scheduled hours by day and category in **Plan → Weekly report…**.
+  Set recurring weekly budgets and export the week’s totals to CSV.
 - Jump to a date, return to today and recall saved filters that combine
   categories with words from event titles and notes.
 - Search **Agenda** by title, notes, category, date or time. See the scheduled
@@ -37,8 +43,8 @@ walks through the new **Plan** menu and calendar controls.
 - Create events from the toolbar or an empty time slot; inspect, edit,
   duplicate, delete, move, and resize them; undo or redo committed changes
   during the current session.
-- Select visible events in the active Day or Week surface and delete them in one
-  confirmed, undoable operation; recurring selections affect only those dates.
+- Select timed events in Week or Day to change their category, copy a
+  schedule to a new date or delete the selection. One Undo reverses a batch.
 - Validate event titles, categories, time ranges, and schedule conflicts before
   changing the timetable. Adjacent end/start boundaries remain valid.
 - Use pointer and keyboard interactions with light and dark themes.
@@ -83,7 +89,12 @@ saved as “First draft”. Layout review has moved one day later.*
 
 ![Task inbox above the Week grid and all-day lane](docs/screenshots/task-inbox.png)
 
-*Drag an inbox item onto the grid or enter an exact date and start time.*
+*Check priorities, deadlines and progress before dragging a task onto the grid.*
+
+![Weekly report with daily hours and category budgets](docs/screenshots/weekly-report.png)
+
+*Tuesday has seven hours scheduled. Planning is one hour over budget for
+the week. Select a day to see its breakdown.*
 
 ![One-day Gantt view with event durations and a current-time line](docs/screenshots/gantt-day.png)
 
@@ -308,6 +319,16 @@ After running the application, verify the following on the supported baseline:
     overlapping candidates, switch the selection and undo the entire import.
     Reopen the original JSON backup in a test profile and check its planning
     records.
+21. Give a task a priority, a deadline and two steps. Check one step,
+    schedule the task, finish it and reopen it. Check that the time and
+    progress survived each change.
+22. Reuse a template on another date. Select two blocks, change their
+    category and copy them to a new week. Try a conflicting destination
+    and check that no partial copies appear.
+23. Set Friday off and shorten Monday’s working hours. Mark a Monday
+    all-day event free, then busy, and compare the suggested times.
+24. Set a category budget below the scheduled time. Compare the overrun
+    with the exported CSV, including a hidden category and a moved event.
 
 On GNOME, a StatusNotifier/AppIndicator extension may be needed for the tray
 icon to be shown by the desktop shell. The application remains usable and
@@ -316,7 +337,8 @@ is available.
 
 ## Project documents
 
-- [Planning benchmark](docs/PLANNING.md) — implemented features and GPUI libraries.
+- [Planning benchmark](docs/PLANNING.md) — calendar features and GPUI libraries.
+- [Second benchmark](docs/PLANNING_2.md) — task tracking, scheduling and reports.
 - [Roadmap](ROADMAP.md) — scope, milestones, and technical direction.
 - [Product contract](PRODUCT.md) — product intent and experience principles.
 - [Design record](DESIGN.md) — surface, geometry, and editor decisions.
