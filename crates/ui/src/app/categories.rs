@@ -1,10 +1,6 @@
 use std::collections::HashMap;
 
-use gpui::{
-    App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div, prelude::*,
-    px,
-};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _,
     WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -14,6 +10,10 @@ use gpui_component::{
     select::{Select, SelectItem, SelectState},
     switch::Switch,
     window_paddings,
+};
+use gpui_kit::{
+    App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div, prelude::*,
+    px,
 };
 use jiff::Timestamp;
 
@@ -395,7 +395,7 @@ impl Render for CategoryDeleteDialog {
 }
 
 pub(in crate::app) struct CategoryManager {
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -443,7 +443,7 @@ impl CategoryManager {
         only_category: bool,
         interactive: bool,
         cx: &Context<'_, Self>,
-    ) -> gpui::AnyElement {
+    ) -> gpui_kit::AnyElement {
         let category_id = category.id();
         let name = category.name().to_owned();
         let color = category.color_token();
@@ -664,7 +664,7 @@ impl CadenceView {
                             )
                             .mt(dialog_margin_top(available_height, px(240.0)))
                             .button_props(
-                                gpui_component::dialog::DialogButtonProps::default()
+                                gpui_kit::component::dialog::DialogButtonProps::default()
                                     .ok_text("Discard")
                                     .cancel_text("Keep editing")
                                     .show_cancel(true),

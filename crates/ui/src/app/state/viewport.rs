@@ -1,4 +1,4 @@
-use gpui::{Context, ScrollHandle, Window, point, px};
+use gpui_kit::{Context, ScrollHandle, Window, point, px};
 use jiff::{SignedDuration, civil::Date};
 
 use crate::calendar::CalendarViewMode;
@@ -106,8 +106,8 @@ impl SurfaceViewportState {
 pub(in crate::app) struct RollbackViewState {
     pub(in crate::app::state) calendar_state: crate::calendar::CalendarState,
     pub(in crate::app::state) last_category: Option<crate::domain::CategoryId>,
-    pub(in crate::app::state) day_scroll_offset: gpui::Point<gpui::Pixels>,
-    pub(in crate::app::state) week_scroll_offset: gpui::Point<gpui::Pixels>,
+    pub(in crate::app::state) day_scroll_offset: gpui_kit::Point<gpui_kit::Pixels>,
+    pub(in crate::app::state) week_scroll_offset: gpui_kit::Point<gpui_kit::Pixels>,
     pub(in crate::app::state) day_scroll_initialization: ScrollInitialization,
     pub(in crate::app::state) week_scroll_initialization: ScrollInitialization,
     pub(in crate::app::state) week_visible_start: Date,
@@ -384,9 +384,10 @@ impl CadenceView {
     /// - `offset`: Horizontal and vertical scroll offsets in pixels.
     pub(in crate::app) fn initialize_scroll(&mut self, mode: CalendarViewMode, offset: (f32, f32)) {
         let viewport = self.viewport_mut(mode);
-        viewport
-            .handle
-            .set_offset(gpui::point(gpui::px(-offset.0), gpui::px(-offset.1)));
+        viewport.handle.set_offset(gpui_kit::point(
+            gpui_kit::px(-offset.0),
+            gpui_kit::px(-offset.1),
+        ));
         viewport.initialization = ScrollInitialization::Initialized;
         if self.day_viewport.initialization == ScrollInitialization::Initialized
             && self.week_viewport.initialization == ScrollInitialization::Initialized
@@ -533,8 +534,8 @@ fn floor_to_usize(value: f32) -> Option<usize> {
 mod tests {
     use std::{cell::RefCell, rc::Rc};
 
-    use gpui::{AppContext as _, Entity, TestAppContext};
-    use gpui_component::Root;
+    use gpui_kit::component::Root;
+    use gpui_kit::{AppContext as _, Entity, TestAppContext};
     use jiff::{
         Timestamp,
         civil::{Date, Time},
@@ -656,11 +657,11 @@ mod tests {
         )
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn keyboard_viewport_round_trip_excludes_buffer_events_and_preserves_selection(
         cx: &mut TestAppContext,
     ) {
-        cx.update(gpui_component::init);
+        cx.update(gpui_kit::component::init);
 
         let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
         let captured_calendar = Rc::clone(&calendar);

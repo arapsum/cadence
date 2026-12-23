@@ -1,5 +1,5 @@
-use gpui::{Context, IntoElement, Window, div, prelude::*, px};
-use gpui_component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::{Context, IntoElement, Window, div, prelude::*, px};
 
 use super::{sidebar, state::CadenceView, week};
 
@@ -30,7 +30,7 @@ fn render_week_panel(
     view: &mut CadenceView,
     window: &Window,
     cx: &mut Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     let range = view.range_label();
 
     div()

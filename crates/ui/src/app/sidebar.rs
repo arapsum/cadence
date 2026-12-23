@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
-use gpui::{Context, IntoElement, div, prelude::*, px};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     menu::{DropdownMenu as _, PopupMenuItem},
     sidebar::{Sidebar, SidebarCollapsible, SidebarGroup, SidebarMenu, SidebarMenuItem},
 };
+use gpui_kit::{Context, IntoElement, div, prelude::*, px};
 
 use crate::{
     calendar::CategoryFilter,
@@ -157,7 +157,7 @@ fn render_plan(
     view: &CadenceView,
     collapsed: bool,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     if collapsed {
         return div()
             .flex()
@@ -289,7 +289,7 @@ fn render_summary(
     summary: &DailySummary,
     collapsed: bool,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     if collapsed {
         return div()
             .flex()
@@ -351,7 +351,7 @@ fn render_summary(
                     let total = i16::try_from(total).expect("daily minutes fit in i16");
                     div()
                         .h_full()
-                        .w(gpui::relative(f32::from(minutes) / f32::from(total)))
+                        .w(gpui_kit::relative(f32::from(minutes) / f32::from(total)))
                         .bg(category_palette(color, cx.theme()).indicator)
                         .into_any_element()
                 })),

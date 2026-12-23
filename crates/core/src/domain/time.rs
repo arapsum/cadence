@@ -1,6 +1,6 @@
 use jiff::{
     RoundMode, Unit,
-    civil::{Date, DateTime, DateTimeRound, Time, Weekday},
+    civil::{Date, DateTime, DateTimeRound, Time},
 };
 
 use super::{CalendarError, ClockFormat, WeekStart};
@@ -129,11 +129,7 @@ impl DateRange {
 ///
 /// - Date arithmetic cannot reach the start of the week.
 pub fn start_of_week(date: Date, week_start: WeekStart) -> Result<Date, CalendarError> {
-    let first_weekday = match week_start {
-        WeekStart::Sunday => Weekday::Sunday,
-        WeekStart::Monday => Weekday::Monday,
-    };
-    let days_since_start = date.weekday().since(first_weekday);
+    let days_since_start = date.weekday().since(week_start.weekday());
     let mut result = date;
     for _ in 0..days_since_start {
         result = result.yesterday()?;

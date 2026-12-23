@@ -1,10 +1,10 @@
-use gpui::{App, Context, IntoElement, SharedString, Window, div, prelude::*, px};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
     select::{Select, SelectItem},
 };
+use gpui_kit::{App, Context, IntoElement, SharedString, Window, div, prelude::*, px};
 
 use crate::calendar::CategoryFilter;
 use crate::{
@@ -55,7 +55,7 @@ impl SelectItem for FilterOption {
 pub(super) fn render_titlebar_history(
     view: &CadenceView,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     let interactive = view.is_interactive() && !view.is_bulk_selecting();
     let undo_button = Button::new("undo")
         .ghost()
@@ -101,7 +101,7 @@ pub(super) fn render_titlebar_actions(
     view: &CadenceView,
     window: &Window,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     if view.is_bulk_selecting() {
         return render_bulk_selection_actions(view, cx);
     }
@@ -171,7 +171,7 @@ pub(super) fn render_titlebar_actions(
 fn render_bulk_selection_actions(
     view: &CadenceView,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     let selected_count = view.bulk_selection_count();
     let all_selected = view.bulk_all_selected();
     let selectable_count = view.bulk_selectable_count();
@@ -284,7 +284,7 @@ fn render_overflow_menu(
 
 fn add_navigation_items(
     menu: PopupMenu,
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
     interactive: bool,
     show_navigation: bool,
     show_today: bool,
@@ -331,7 +331,7 @@ fn add_navigation_items(
 
 fn add_filter_items(
     menu: PopupMenu,
-    owner: &gpui::WeakEntity<CadenceView>,
+    owner: &gpui_kit::WeakEntity<CadenceView>,
     interactive: bool,
     show_filter: bool,
     selected_filter: CategoryFilter,
@@ -366,12 +366,12 @@ fn add_filter_items(
 
 fn add_secondary_items(
     menu: PopupMenu,
-    owner: &gpui::WeakEntity<CadenceView>,
+    owner: &gpui_kit::WeakEntity<CadenceView>,
     interactive: bool,
     selectable_events: bool,
     appearance_mode: AppearanceMode,
     window: &mut Window,
-    cx: &mut gpui::Context<'_, PopupMenu>,
+    cx: &mut gpui_kit::Context<'_, PopupMenu>,
 ) -> PopupMenu {
     let agenda_owner = owner.clone();
     let export_owner = owner.clone();
@@ -441,7 +441,7 @@ fn add_secondary_items(
 
 fn add_appearance_items(
     menu: PopupMenu,
-    owner: &gpui::WeakEntity<CadenceView>,
+    owner: &gpui_kit::WeakEntity<CadenceView>,
     interactive: bool,
     selected: AppearanceMode,
 ) -> PopupMenu {
@@ -470,7 +470,7 @@ fn render_navigation(
     view: &CadenceView,
     compact: bool,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     div()
         .flex()
         .items_center()

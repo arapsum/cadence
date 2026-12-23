@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use gpui::{App, Context, IntoElement, KeyDownEvent, div, prelude::*, px};
-use gpui_component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _};
+use gpui_kit::{App, Context, IntoElement, KeyDownEvent, div, prelude::*, px};
 
 use crate::{
     calendar::CategoryFilter,
@@ -77,7 +77,7 @@ fn render_grid_lines(
     column_width: f32,
     column_count: usize,
     cx: &Context<'_, CadenceView>,
-) -> Vec<gpui::AnyElement> {
+) -> Vec<gpui_kit::AnyElement> {
     let horizontal_lines = (0_u16..=MINUTES_PER_DAY / TIME_SLOT_MINUTES).map(|line| {
         let minute = line * TIME_SLOT_MINUTES;
         let y = f32::from(minute) * PIXELS_PER_MINUTE;
@@ -111,7 +111,7 @@ fn render_current_line(
     column_width: f32,
     mode: SurfaceMode,
     cx: &Context<'_, CadenceView>,
-) -> Option<gpui::AnyElement> {
+) -> Option<gpui_kit::AnyElement> {
     let (today, current_time) = local_date_time(view.now, &view.settings);
     let day = view
         .surface_snapshot(mode.calendar_mode())
@@ -147,14 +147,14 @@ fn render_empty_slots(
     column_count: usize,
     mode: SurfaceMode,
     cx: &Context<'_, CadenceView>,
-) -> Vec<gpui::AnyElement> {
+) -> Vec<gpui_kit::AnyElement> {
     if view.is_bulk_selecting() {
         return Vec::new();
     }
     let empty_border = cx.theme().border.opacity(0.72);
     let empty_foreground = cx.theme().muted_foreground.opacity(0.7);
     view.surface_snapshot(mode.calendar_mode())
-        .map(|snapshot| {
+        .map_or_default(|snapshot| {
             (0..column_count)
                 .flat_map(|day| {
                     let day_date = snapshot
@@ -212,7 +212,7 @@ fn render_empty_slots(
                                         "{}-empty-slot-{day_date}-{hour:02}{minute:02}",
                                         mode.key()
                                     ))
-                                    .role(gpui::Role::Button)
+                                    .role(gpui_kit::Role::Button)
                                     .aria_label(slot_label)
                                     .absolute()
                                     .top(px(top))
@@ -224,9 +224,9 @@ fn render_empty_slots(
                                     .items_center()
                                     .justify_center()
                                     .border_1()
-                                    .border_color(gpui::Hsla::transparent_black())
+                                    .border_color(gpui_kit::Hsla::transparent_black())
                                     .bg(cx.theme().background.opacity(0.001))
-                                    .text_color(gpui::Hsla::transparent_black())
+                                    .text_color(gpui_kit::Hsla::transparent_black())
                                     .cursor_pointer()
                                     .tab_index(0)
                                     .focus(|this| {
@@ -279,7 +279,6 @@ fn render_empty_slots(
                 })
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn slot_overlaps_event(slot_start: i32, event_start: i32, event_end: i32) -> bool {
@@ -295,7 +294,7 @@ fn slot_time(slot_start: i32) -> Time {
     )
 }
 
-fn move_focus(event: &KeyDownEvent, window: &mut gpui::Window, app: &mut App) -> bool {
+fn move_focus(event: &KeyDownEvent, window: &mut gpui_kit::Window, app: &mut App) -> bool {
     match event.keystroke.key.as_str() {
         "left" | "up" => {
             app.stop_propagation();
@@ -317,7 +316,7 @@ fn render_event_cards(
     plane_width: f32,
     mode: SurfaceMode,
     cx: &Context<'_, CadenceView>,
-) -> Vec<gpui::AnyElement> {
+) -> Vec<gpui_kit::AnyElement> {
     let Some(snapshot) = view.surface_snapshot(mode.calendar_mode()) else {
         return Vec::new();
     };
@@ -393,7 +392,7 @@ fn render_manipulation_preview(
     column_width: f32,
     mode: SurfaceMode,
     cx: &Context<'_, CadenceView>,
-) -> Option<gpui::AnyElement> {
+) -> Option<gpui_kit::AnyElement> {
     let manipulation = view.manipulation.as_ref()?;
     if manipulation.surface() != mode.calendar_mode() {
         return None;

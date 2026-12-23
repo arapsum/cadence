@@ -1,9 +1,9 @@
-use gpui::{Context, IntoElement, Render, Window, div, prelude::*, px};
-use gpui_component::{
-    ActiveTheme as _, FocusTrapElement as _, IconName, Root, Sizable as _, StyledExt as _,
+use gpui_kit::component::{
+    ActiveTheme as _, FocusTrapElement as _, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     skeleton::Skeleton,
 };
+use gpui_kit::{Context, IntoElement, Render, Window, div, prelude::*, px};
 
 use crate::components::title_bar::CadenceTitleBar;
 
@@ -16,9 +16,6 @@ use super::{
 impl Render for CadenceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let error = self.error.clone();
-        let sheet_layer = Root::render_sheet_layer(window, cx);
-        let dialog_layer = Root::render_dialog_layer(window, cx);
-        let notification_layer = Root::render_notification_layer(window, cx);
         div()
             .key_context(actions::CALENDAR_CONTEXT)
             .on_action(cx.listener(|this, _: &actions::PreviousPeriod, _, cx| {
@@ -92,9 +89,6 @@ impl Render for CadenceView {
                 )
             })
             .child(render_content(self, window, cx))
-            .children(sheet_layer)
-            .children(dialog_layer)
-            .children(notification_layer)
     }
 }
 
@@ -102,7 +96,7 @@ fn render_day_plan_sheet(
     view: &mut CadenceView,
     window: &Window,
     cx: &mut Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     let owner = cx.entity().downgrade();
     let title = view
         .state
@@ -194,7 +188,7 @@ fn render_content(
     view: &mut CadenceView,
     window: &Window,
     cx: &mut Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     match &view.persistence_state {
         PersistenceState::Opening => render_opening_skeleton(cx),
         PersistenceState::Recovery(error) => {
@@ -283,7 +277,7 @@ fn render_content(
     }
 }
 
-fn render_opening_skeleton(cx: &Context<'_, CadenceView>) -> gpui::AnyElement {
+fn render_opening_skeleton(cx: &Context<'_, CadenceView>) -> gpui_kit::AnyElement {
     let day_headers = (0..7).map(|_| {
         div()
             .flex_1()

@@ -1,9 +1,9 @@
-use gpui::{
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::{ActiveTheme as _, ElementExt as _, StyledExt as _};
+use gpui_kit::{
     Context, DragMoveEvent, Hsla, IntoElement, KeyDownEvent, MouseButton, Window, div, prelude::*,
     px,
 };
-use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::{ActiveTheme as _, ElementExt as _, StyledExt as _};
 use jiff::civil::{Date, Time};
 
 use crate::{calendar::CalendarViewMode, domain::format_time};
@@ -91,7 +91,10 @@ pub(super) fn render(
         // after layout to apply the same offset once the scroll bounds exist.
         view.viewport_mut(calendar_mode)
             .handle
-            .set_offset(gpui::point(gpui::px(-initial.0), gpui::px(-initial.1)));
+            .set_offset(gpui_kit::point(
+                gpui_kit::px(-initial.0),
+                gpui_kit::px(-initial.1),
+            ));
         view.viewport_mut(calendar_mode).initialization =
             super::state::ScrollInitialization::Scheduled;
         let scroll_view = cx.entity().downgrade();
@@ -261,9 +264,9 @@ fn render_header(
     mode: SurfaceMode,
     plane_width: f32,
     column_width: f32,
-    scroll_offset: gpui::Point<gpui::Pixels>,
+    scroll_offset: gpui_kit::Point<gpui_kit::Pixels>,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     let Some(snapshot) = view.surface_snapshot(mode.calendar_mode()) else {
         return div().into_any_element();
     };
@@ -324,10 +327,10 @@ struct HeaderCell {
     day_number: String,
     month: String,
     column_width: f32,
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
 }
 
-fn render_header_cell(cell: HeaderCell, cx: &Context<'_, CadenceView>) -> gpui::AnyElement {
+fn render_header_cell(cell: HeaderCell, cx: &Context<'_, CadenceView>) -> gpui_kit::AnyElement {
     let HeaderCell {
         mode,
         date,
@@ -343,7 +346,7 @@ fn render_header_cell(cell: HeaderCell, cx: &Context<'_, CadenceView>) -> gpui::
     div()
         .id(format!("{}-calendar-day-header-{date}", mode.key()))
         .when(mode == SurfaceMode::Week, |this| {
-            this.role(gpui::Role::Button)
+            this.role(gpui_kit::Role::Button)
                 .aria_label(format!(
                     "Open day plan for {day_name} {day_number}, {month}"
                 ))
@@ -389,8 +392,8 @@ fn render_header_cell(cell: HeaderCell, cx: &Context<'_, CadenceView>) -> gpui::
         )
         .child(
             div()
-                .when(mode == SurfaceMode::Day, gpui::Styled::text_3xl)
-                .when(mode == SurfaceMode::Week, gpui::Styled::text_lg)
+                .when(mode == SurfaceMode::Day, gpui_kit::Styled::text_3xl)
+                .when(mode == SurfaceMode::Week, gpui_kit::Styled::text_lg)
                 .font_semibold()
                 .text_color(cx.theme().foreground)
                 .child(day_number),
@@ -433,9 +436,9 @@ fn render_header_cell(cell: HeaderCell, cx: &Context<'_, CadenceView>) -> gpui::
 fn render_time_gutter(
     view: &CadenceView,
     mode: SurfaceMode,
-    scroll_offset: gpui::Point<gpui::Pixels>,
+    scroll_offset: gpui_kit::Point<gpui_kit::Pixels>,
     cx: &Context<'_, CadenceView>,
-) -> gpui::AnyElement {
+) -> gpui_kit::AnyElement {
     let labels = (0_u16..=MINUTES_PER_DAY / MINUTES_PER_HOUR).map(|hour| {
         let y = f32::from(hour * MINUTES_PER_HOUR) * PIXELS_PER_MINUTE;
         let time = Time::constant(i8::try_from(hour % 24).expect("hour fits in i8"), 0, 0, 0);

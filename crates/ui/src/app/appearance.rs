@@ -9,21 +9,21 @@ pub(super) use preview::AppearancePreviewState;
 pub(super) use themes::ThemeBrowser;
 pub(super) use typography::TypographyBrowser;
 
-pub(super) fn register_themes(cx: &mut gpui::App) {
+pub(super) fn register_themes(cx: &mut gpui_kit::App) {
     catalog::register_themes(cx);
 }
 
 pub(super) fn apply(
     preferences: &AppearancePreferences,
-    window: Option<&mut gpui::Window>,
-    cx: &mut gpui::App,
+    window: Option<&mut gpui_kit::Window>,
+    cx: &mut gpui_kit::App,
 ) {
     catalog::apply(preferences, window, cx);
 }
 
 pub(super) fn normalize(
     preferences: &AppearancePreferences,
-    cx: &gpui::App,
+    cx: &gpui_kit::App,
 ) -> AppearancePreferences {
     catalog::normalize(preferences, cx)
 }
@@ -38,8 +38,8 @@ pub(super) fn resolved_font_size(preferred: u16) -> u16 {
 
 #[cfg(test)]
 mod tests {
-    use gpui::TestAppContext;
-    use gpui_component::{ThemeMode, ThemeRegistry, ThemeSet};
+    use gpui_kit::TestAppContext;
+    use gpui_kit::component::{ThemeMode, ThemeRegistry, ThemeSet};
 
     use super::{BUNDLED_THEMES, normalize, register_themes, resolved_font_size};
     use crate::store::{AppearanceMode, AppearancePreferences};
@@ -62,9 +62,9 @@ mod tests {
         assert_eq!(resolved_font_size(24), 16);
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn registering_the_catalog_exposes_both_appearance_modes(cx: &TestAppContext) {
-        cx.update(gpui_component::init);
+        cx.update(gpui_kit::component::init);
         cx.update(|cx| {
             register_themes(cx);
             let registry = ThemeRegistry::global(cx);
@@ -84,9 +84,9 @@ mod tests {
         });
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn normalization_replaces_unavailable_appearance_values(cx: &TestAppContext) {
-        cx.update(gpui_component::init);
+        cx.update(gpui_kit::component::init);
         cx.update(|cx| {
             register_themes(cx);
             let normalized = normalize(

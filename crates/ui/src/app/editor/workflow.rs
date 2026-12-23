@@ -1,11 +1,11 @@
-use gpui::{AppContext as _, Context, Entity, ParentElement as _, Styled as _, Window, px};
-use gpui_component::{
+use gpui_kit::component::{
     WindowExt as _,
     button::{Button, ButtonVariants as _},
     dialog::{DialogAction, DialogButtonProps, DialogClose, DialogFooter},
     notification::Notification,
     window_paddings,
 };
+use gpui_kit::{AppContext as _, Context, Entity, ParentElement as _, Styled as _, Window, px};
 use jiff::{
     Timestamp,
     civil::{Date, Time},

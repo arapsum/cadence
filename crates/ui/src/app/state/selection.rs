@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use gpui::Context;
+use gpui_kit::Context;
 
 use crate::{
     calendar::CalendarViewMode,

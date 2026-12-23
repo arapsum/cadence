@@ -1,4 +1,4 @@
-use gpui::{App, KeyBinding};
+use gpui_kit::{App, KeyBinding};
 
 /// Keyboard context used by the calendar surface actions.
 pub(super) const CALENDAR_CONTEXT: &str = "CadenceCalendar";
@@ -8,7 +8,7 @@ pub(super) const WEEK_VIEWPORT_CONTEXT: &str = "CadenceWeekViewport";
 macro_rules! cadence_actions {
     ($($name:ident),* $(,)?) => {
         $(
-            #[derive(Clone, PartialEq, Eq, Default, Debug, gpui::Action)]
+            #[derive(Clone, PartialEq, Eq, Default, Debug, gpui_kit::Action)]
             #[action(namespace = cadence)]
             pub struct $name;
         )*

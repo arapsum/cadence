@@ -1,5 +1,5 @@
-use gpui::{AnyWindowHandle, App, AppContext, BorrowAppContext, Global, Subscription, Window};
-use gpui_component::WindowExt as _;
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::{AnyWindowHandle, App, AppContext, BorrowAppContext, Global, Subscription, Window};
 
 use super::state::CadenceView;
 
@@ -9,7 +9,9 @@ const SAVE_IN_PROGRESS_MESSAGE: &str =
 #[derive(Default)]
 struct MainWindowRegistry {
     handle: Option<AnyWindowHandle>,
-    view: Option<gpui::Entity<CadenceView>>,
+    opening: bool,
+    pending_notifications: Vec<String>,
+    view: Option<gpui_kit::Entity<CadenceView>>,
     #[allow(dead_code)]
     close_subscription: Option<Subscription>,
 }
@@ -49,59 +51,69 @@ pub(super) fn init(cx: &mut App) {
 
 /// Installs application-level integrations that need to outlive a single view
 /// render by registering the current main window with the application registry.
-pub(super) fn install(window: AnyWindowHandle, view: gpui::Entity<CadenceView>, cx: &mut App) {
+pub(super) fn install(window: AnyWindowHandle, view: gpui_kit::Entity<CadenceView>, cx: &mut App) {
     cx.update_global::<MainWindowRegistry, _>(|registry, _| {
         registry.handle = Some(window);
         registry.view = Some(view);
     });
 }
 
-pub(super) fn existing_main_view(cx: &App) -> Option<gpui::Entity<CadenceView>> {
+pub(super) fn existing_main_view(cx: &App) -> Option<gpui_kit::Entity<CadenceView>> {
     cx.try_global::<MainWindowRegistry>()
         .and_then(|registry| registry.view.clone())
 }
 
 fn current_main_window<C: AppContext>(
     cx: &C,
-) -> Option<(AnyWindowHandle, gpui::Entity<CadenceView>)> {
+) -> Option<(AnyWindowHandle, gpui_kit::Entity<CadenceView>)> {
     cx.read_global(|registry: &MainWindowRegistry, _| registry.handle.zip(registry.view.clone()))
 }
 
 fn route_notification_response(tag: &str, cx: &mut App) {
-    if cx
-        .try_global::<MainWindowRegistry>()
-        .is_none_or(|registry| registry.handle.is_none())
+    if let Some((window, view)) = current_main_window(cx)
+        && deliver_notification_response(tag, window, &view, cx)
     {
-        let _ = super::open_main_window_with_app(cx);
-    }
-
-    let Some((window, view)) = current_main_window(cx) else {
-        return;
-    };
-    if deliver_notification_response(tag, window, &view, cx) {
         return;
     }
+    cx.global_mut::<MainWindowRegistry>()
+        .pending_notifications
+        .push(tag.to_owned());
+    reopen_main_window(cx);
+}
 
-    cx.update_global::<MainWindowRegistry, _>(|registry, _| {
-        if registry
-            .handle
-            .is_some_and(|handle| handle.window_id() == window.window_id())
-        {
-            registry.handle = None;
-        }
-    });
-
-    if super::open_main_window_with_app(cx).is_ok()
-        && let Some((window, view)) = current_main_window(cx)
-    {
-        let _ = deliver_notification_response(tag, window, &view, cx);
+/// GPUI opens windows asynchronously. Coalesce tray clicks and deliver any
+/// notification responses only once the shared calendar has been mounted.
+fn reopen_main_window(cx: &mut App) {
+    let registry = cx.global_mut::<MainWindowRegistry>();
+    if registry.opening {
+        return;
     }
+    registry.opening = true;
+    registry.handle = None;
+    cx.spawn(async |cx| {
+        let result = super::open_main_window(cx).await;
+        cx.update(|cx| {
+            let registry = cx.global_mut::<MainWindowRegistry>();
+            registry.opening = false;
+            if let Err(error) = result {
+                eprintln!("Cadence could not reopen the main window: {error:#}");
+                return;
+            }
+            let tags = std::mem::take(&mut registry.pending_notifications);
+            if let Some((window, view)) = current_main_window(cx) {
+                for tag in tags {
+                    deliver_notification_response(&tag, window, &view, cx);
+                }
+            }
+        });
+    })
+    .detach();
 }
 
 fn deliver_notification_response(
     tag: &str,
     window: AnyWindowHandle,
-    view: &gpui::Entity<CadenceView>,
+    view: &gpui_kit::Entity<CadenceView>,
     cx: &mut App,
 ) -> bool {
     window
@@ -235,29 +247,17 @@ fn install_tray(cx: &App) {
 }
 
 #[cfg(all(target_os = "linux", not(test)))]
-fn dispatch_tray_command_async(command: TrayCommand, cx: &mut gpui::AsyncApp) -> bool {
+fn dispatch_tray_command_async(command: TrayCommand, cx: &mut gpui_kit::AsyncApp) -> bool {
     match command {
         TrayCommand::Show => {
-            if let Some((window, _)) = current_main_window(cx) {
-                if window
+            if let Some((window, _)) = current_main_window(cx)
+                && window
                     .update(cx, |_, window, _| window.activate_window())
                     .is_ok()
-                {
-                    return true;
-                }
-                cx.update_global::<MainWindowRegistry, _>(|registry, _| {
-                    if registry
-                        .handle
-                        .is_some_and(|handle| handle.window_id() == window.window_id())
-                    {
-                        registry.handle = None;
-                    }
-                });
+            {
+                return true;
             }
-
-            if let Err(error) = super::open_main_window(cx) {
-                eprintln!("Cadence could not reopen the main window: {error:#}");
-            }
+            cx.update(reopen_main_window);
             true
         }
         TrayCommand::Quit => {
@@ -293,7 +293,7 @@ fn dispatch_tray_command<C: AppContext>(
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use gpui::TestAppContext;
+    use gpui_kit::TestAppContext;
     use ksni::Tray as _;
 
     use super::*;
@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(receiver.try_recv(), Ok(TrayCommand::Quit));
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn show_dispatch_activates_the_owned_window(cx: &mut TestAppContext) {
         let first = cx.add_empty_window();
         let main_window = first
@@ -337,7 +337,10 @@ mod tests {
             .expect("second window should be open");
         second.update(|window, _| window.activate_window());
         second.run_until_parked();
-        assert_eq!(second.read(gpui::App::active_window), Some(second_window));
+        assert_eq!(
+            second.read(gpui_kit::App::active_window),
+            Some(second_window)
+        );
 
         assert!(dispatch_tray_command(
             TrayCommand::Show,
@@ -346,10 +349,10 @@ mod tests {
         ));
         second.run_until_parked();
 
-        assert_eq!(second.read(gpui::App::active_window), Some(main_window));
+        assert_eq!(second.read(gpui_kit::App::active_window), Some(main_window));
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn quit_dispatch_removes_the_owned_window_and_stops_dispatch(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
         let main_window = cx

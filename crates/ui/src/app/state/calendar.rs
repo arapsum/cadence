@@ -1,4 +1,4 @@
-use gpui::Context;
+use gpui_kit::Context;
 use jiff::{Timestamp, civil::Date};
 
 use crate::{calendar::CalendarViewMode, domain::DateRange, store::TimetableRepository};
@@ -198,7 +198,7 @@ impl CadenceView {
     pub(in crate::app) fn open_day_plan(
         &mut self,
         date: Date,
-        window: &mut gpui::Window,
+        window: &mut gpui_kit::Window,
         cx: &mut Context<'_, Self>,
     ) {
         if !self.is_interactive() {
@@ -221,7 +221,7 @@ impl CadenceView {
 
     pub(in crate::app) fn close_day_plan(
         &mut self,
-        window: &mut gpui::Window,
+        window: &mut gpui_kit::Window,
         cx: &mut Context<'_, Self>,
     ) {
         if !self.day_plan_open {

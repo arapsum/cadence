@@ -1,11 +1,11 @@
 use std::{collections::HashMap, path::PathBuf, time::Duration};
 
-use gpui::{AppContext as _, Context, SystemNotification, SystemNotificationAction, Window};
-use gpui_component::{
+use gpui_kit::component::{
     IndexPath,
     select::{SelectEvent, SelectState},
 };
-use jiff::{SignedDuration, Timestamp, tz::TimeZone};
+use gpui_kit::{AppContext as _, Context, SystemNotification, SystemNotificationAction, Window};
+use jiff::{SignedDuration, Timestamp};
 
 use crate::{
     calendar::{CalendarState, CalendarViewMode, CategoryFilter},
@@ -164,7 +164,7 @@ impl CadenceView {
         let Ok(events) = self.repository.occurrences(range) else {
             return;
         };
-        let timezone = TimeZone::get(self.settings.time_zone().as_str()).unwrap_or(TimeZone::UTC);
+        let timezone = super::super::presentation::local_timezone(&self.settings);
         for event in events {
             let Some(reminder) = event.draft().reminder else {
                 continue;
@@ -172,7 +172,7 @@ impl CadenceView {
             let Ok(start) = event
                 .date()
                 .to_datetime(event.start_time())
-                .to_zoned(timezone.clone())
+                .to_zoned_datetime(timezone.clone())
             else {
                 continue;
             };
@@ -445,8 +445,8 @@ fn start_clock(view: &mut CadenceView, cx: &Context<'_, CadenceView>) {
 mod tests {
     use std::{cell::RefCell, rc::Rc};
 
-    use gpui::{AppContext as _, Entity, TestAppContext};
-    use gpui_component::Root;
+    use gpui_kit::component::Root;
+    use gpui_kit::{AppContext as _, Entity, TestAppContext};
     use jiff::civil::{Date, Time};
 
     use super::CadenceView;
@@ -488,9 +488,9 @@ mod tests {
         );
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn apply_loaded_restores_filter_and_anchors_the_week_on_today(cx: &mut TestAppContext) {
-        cx.update(gpui_component::init);
+        cx.update(gpui_kit::component::init);
 
         let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
         let captured_calendar = Rc::clone(&calendar);
@@ -548,9 +548,9 @@ mod tests {
         });
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn period_navigation_moves_the_today_first_window_by_seven_days(cx: &mut TestAppContext) {
-        cx.update(gpui_component::init);
+        cx.update(gpui_kit::component::init);
 
         let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
         let captured_calendar = Rc::clone(&calendar);
@@ -584,9 +584,9 @@ mod tests {
         });
     }
 
-    #[gpui::test]
+    #[gpui_kit::test]
     fn go_to_today_reanchors_the_week_on_today(cx: &mut TestAppContext) {
-        cx.update(gpui_component::init);
+        cx.update(gpui_kit::component::init);
 
         let calendar = Rc::new(RefCell::new(None::<Entity<CadenceView>>));
         let captured_calendar = Rc::clone(&calendar);

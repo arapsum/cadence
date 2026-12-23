@@ -66,7 +66,7 @@ pub struct WeekdaySet(u8);
 impl WeekdaySet {
     /// Creates a set containing one weekday.
     #[must_use]
-    pub fn one(day: Weekday) -> Self {
+    pub const fn one(day: Weekday) -> Self {
         Self(1 << day.to_monday_zero_offset())
     }
 
@@ -92,7 +92,7 @@ impl WeekdaySet {
 
     /// Reports whether `day` belongs to this set.
     #[must_use]
-    pub fn contains(self, day: Weekday) -> bool {
+    pub const fn contains(self, day: Weekday) -> bool {
         self.0 & (1 << day.to_monday_zero_offset()) != 0
     }
 

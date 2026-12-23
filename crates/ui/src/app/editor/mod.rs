@@ -9,8 +9,8 @@ mod tests;
 
 pub(in crate::app) use recurrence::RecurrenceScope;
 
-use gpui::{Context, Window};
-use gpui_component::{WindowExt as _, notification::Notification};
+use gpui_kit::component::{WindowExt as _, notification::Notification};
+use gpui_kit::{Context, Window};
 
 use super::state::CadenceView;
 

@@ -59,11 +59,11 @@ fn first_run_has_defaults_without_sample_events() {
     let repository = SqliteRepository::open(directory.path().join("cadence.sqlite3")).unwrap();
 
     assert_eq!(repository.categories().unwrap().len(), 6);
-    assert!(
+    assert_eq!(
         repository
             .events(DateRange::week(date(2026, 8, 21), WeekStart::Sunday).unwrap())
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        Vec::<Event>::new()
     );
     assert_eq!(repository.preferences().unwrap(), AppPreferences::default());
 }
@@ -307,9 +307,12 @@ fn worker_archives_invalid_database_and_starts_with_default_snapshot() {
         .unwrap()
         .unwrap();
 
-    assert!(snapshot.events.is_empty());
-    assert!(snapshot.recurrence_series.is_empty());
-    assert!(snapshot.recurrence_exceptions.is_empty());
+    assert_eq!(snapshot.events, Vec::<Event>::new());
+    assert_eq!(snapshot.recurrence_series, Vec::<RecurrenceSeries>::new());
+    assert_eq!(
+        snapshot.recurrence_exceptions,
+        Vec::<RecurrenceException>::new()
+    );
     assert_eq!(snapshot.categories.len(), 6);
     assert_eq!(snapshot.preferences, AppPreferences::default());
     assert!(path.exists());

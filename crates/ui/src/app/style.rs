@@ -1,5 +1,5 @@
-use gpui::{Hsla, Pixels, div, prelude::*, px};
-use gpui_component::Theme;
+use gpui_kit::component::Theme;
+use gpui_kit::{Hsla, Pixels, div, prelude::*, px};
 
 use crate::domain::CategoryColor;
 
@@ -129,8 +129,8 @@ fn linearize(component: f32) -> f32 {
 mod tests {
     use std::rc::Rc;
 
-    use gpui::hsla;
-    use gpui_component::{Theme, ThemeColor, ThemeSet};
+    use gpui_kit::component::{Theme, ThemeColor, ThemeSet};
+    use gpui_kit::hsla;
 
     use super::{
         MIN_ACCENT_CONTRAST, MIN_TEXT_CONTRAST, category_palette, category_seed, contrast_ratio,
@@ -199,23 +199,22 @@ mod tests {
     }
 
     fn test_theme() -> Theme {
-        Theme::from(&ThemeColor {
-            background: hsla(0.0, 0.0, 0.98, 1.0),
-            foreground: hsla(0.0, 0.0, 0.08, 1.0),
-            muted_foreground: hsla(0.58, 0.12, 0.38, 1.0),
-            red: hsla(0.0, 0.72, 0.48, 1.0),
-            red_light: hsla(0.02, 0.68, 0.58, 1.0),
-            green: hsla(0.32, 0.62, 0.36, 1.0),
-            green_light: hsla(0.28, 0.58, 0.5, 1.0),
-            blue: hsla(0.6, 0.72, 0.48, 1.0),
-            blue_light: hsla(0.65, 0.68, 0.58, 1.0),
-            yellow: hsla(0.14, 0.76, 0.42, 1.0),
-            yellow_light: hsla(0.09, 0.72, 0.54, 1.0),
-            magenta: hsla(0.86, 0.64, 0.48, 1.0),
-            magenta_light: hsla(0.77, 0.6, 0.58, 1.0),
-            cyan: hsla(0.49, 0.62, 0.38, 1.0),
-            cyan_light: hsla(0.53, 0.58, 0.52, 1.0),
-            ..ThemeColor::default()
-        })
+        let mut colors = ThemeColor::default();
+        colors.background = hsla(0.0, 0.0, 0.98, 1.0);
+        colors.foreground = hsla(0.0, 0.0, 0.08, 1.0);
+        colors.muted_foreground = hsla(0.58, 0.12, 0.38, 1.0);
+        colors.red = hsla(0.0, 0.72, 0.48, 1.0);
+        colors.red_light = hsla(0.02, 0.68, 0.58, 1.0);
+        colors.green = hsla(0.32, 0.62, 0.36, 1.0);
+        colors.green_light = hsla(0.28, 0.58, 0.5, 1.0);
+        colors.blue = hsla(0.6, 0.72, 0.48, 1.0);
+        colors.blue_light = hsla(0.65, 0.68, 0.58, 1.0);
+        colors.yellow = hsla(0.14, 0.76, 0.42, 1.0);
+        colors.yellow_light = hsla(0.09, 0.72, 0.54, 1.0);
+        colors.magenta = hsla(0.86, 0.64, 0.48, 1.0);
+        colors.magenta_light = hsla(0.77, 0.6, 0.58, 1.0);
+        colors.cyan = hsla(0.49, 0.62, 0.38, 1.0);
+        colors.cyan_light = hsla(0.53, 0.58, 0.52, 1.0);
+        Theme::from(&colors)
     }
 }

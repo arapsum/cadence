@@ -1,12 +1,12 @@
-use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Hsla, IntoElement, Render, SharedString,
-    Subscription, Window, div, prelude::*, px,
-};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeMode,
     ThemeRegistry,
     button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
+};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, FocusHandle, Hsla, IntoElement, Render, SharedString,
+    Subscription, Window, div, prelude::*, px,
 };
 
 use crate::{
@@ -66,7 +66,7 @@ fn theme_cards(cx: &App) -> Vec<ThemeCard> {
         .collect()
 }
 
-fn theme_swatches(theme: &gpui_component::ThemeConfig) -> Vec<Hsla> {
+fn theme_swatches(theme: &gpui_kit::component::ThemeConfig) -> Vec<Hsla> {
     let colors = &theme.colors;
     [
         colors.background.as_deref(),
@@ -78,13 +78,13 @@ fn theme_swatches(theme: &gpui_component::ThemeConfig) -> Vec<Hsla> {
         colors.danger.as_deref(),
     ]
     .into_iter()
-    .filter_map(|color| color.and_then(|value| gpui_component::try_parse_color(value).ok()))
+    .filter_map(|color| color.and_then(|value| gpui_kit::component::try_parse_color(value).ok()))
     .collect()
 }
 
 /// Browse bundled themes with mode filters and reversible application previews.
 pub struct ThemeBrowser {
-    owner: gpui::WeakEntity<CadenceView>,
+    owner: gpui_kit::WeakEntity<CadenceView>,
     preview: Entity<AppearancePreviewState>,
     search: Entity<InputState>,
     filter: ThemeFilter,
@@ -343,7 +343,7 @@ fn render_theme_card(
     interactive: bool,
     preview: &Entity<AppearancePreviewState>,
     focus: &FocusHandle,
-    _browser: gpui::WeakEntity<ThemeBrowser>,
+    _browser: gpui_kit::WeakEntity<ThemeBrowser>,
     cx: &Context<'_, ThemeBrowser>,
 ) -> impl IntoElement {
     let is_selected = match theme.mode {

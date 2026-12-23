@@ -1,5 +1,5 @@
-use gpui::{App, Window, px};
-use gpui_component::{Theme, ThemeMode, ThemeRegistry};
+use gpui_kit::component::{Theme, ThemeMode, ThemeRegistry};
+use gpui_kit::{App, Window, px};
 
 use crate::store::{AppearanceMode, AppearancePreferences};
 
@@ -109,8 +109,8 @@ pub(super) fn apply(
     let preferences = normalize(preferences, cx);
     cx.set_window_appearance(match preferences.mode {
         AppearanceMode::System => None,
-        AppearanceMode::Light => Some(gpui::WindowAppearance::Light),
-        AppearanceMode::Dark => Some(gpui::WindowAppearance::Dark),
+        AppearanceMode::Light => Some(gpui_kit::WindowAppearance::Light),
+        AppearanceMode::Dark => Some(gpui_kit::WindowAppearance::Dark),
     });
 
     let system_mode = window.as_ref().map_or_else(
@@ -157,7 +157,7 @@ fn configured_theme(
     name: &str,
     mode: ThemeMode,
     cx: &App,
-) -> std::rc::Rc<gpui_component::ThemeConfig> {
+) -> std::rc::Rc<gpui_kit::component::ThemeConfig> {
     ThemeRegistry::global(cx)
         .themes()
         .get(name)

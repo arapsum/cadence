@@ -21,11 +21,11 @@ pub mod view;
 pub mod week;
 pub mod workspace;
 
-use gpui::{
+use gpui_kit::component::{Root, TitleBar};
+use gpui_kit::{
     App, AppContext as _, AsyncApp, Entity, Window, WindowBounds, WindowDecorations, WindowHandle,
     WindowOptions, px, size,
 };
-use gpui_component::{Root, TitleBar};
 
 pub fn init(cx: &mut App) {
     appearance::register_themes(cx);
@@ -34,13 +34,8 @@ pub fn init(cx: &mut App) {
     actions::bind(cx);
 }
 
-pub fn open_main_window(cx: &AsyncApp) -> gpui::Result<WindowHandle<Root>> {
+pub fn open_main_window(cx: &AsyncApp) -> gpui_kit::Task<gpui_kit::Result<WindowHandle<Root>>> {
     let options = cx.update(|cx| main_window_options(cx));
-    cx.open_window(options, mount_main_window)
-}
-
-pub fn open_main_window_with_app(cx: &mut App) -> gpui::Result<WindowHandle<Root>> {
-    let options = main_window_options(cx);
     cx.open_window(options, mount_main_window)
 }
 
@@ -59,7 +54,7 @@ fn mount_main_window(window: &mut Window, cx: &mut App) -> Entity<Root> {
 
 fn main_window_options(cx: &App) -> WindowOptions {
     WindowOptions {
-        window_bounds: Some(WindowBounds::centered(size(px(1480.), px(880.)), cx)),
+        window_bounds: Some(WindowBounds::centered(None, size(px(1480.), px(880.)), cx)),
         window_min_size: Some(size(px(640.), px(480.))),
         window_decorations: Some(WindowDecorations::Client),
         app_id: Some(crate::APPLICATION_ID.to_owned()),

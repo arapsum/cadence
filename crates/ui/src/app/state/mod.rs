@@ -11,8 +11,8 @@ pub(in crate::app) use viewport::{RollbackViewState, ScrollInitialization, WEEK_
 
 use std::{collections::HashMap, path::PathBuf};
 
-use gpui::{Entity, FocusHandle, Subscription, Task};
-use gpui_component::select::SelectState;
+use gpui_kit::component::select::SelectState;
+use gpui_kit::{Entity, FocusHandle, Subscription, Task};
 use jiff::Timestamp;
 
 use crate::{

@@ -1,4 +1,4 @@
-use gpui::{Bounds, Pixels, Point, px};
+use gpui_kit::{Bounds, Pixels, Point, px};
 use jiff::civil::Date;
 
 use crate::{

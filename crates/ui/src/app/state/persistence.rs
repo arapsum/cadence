@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use gpui::{Context, Window};
-use gpui_component::WindowExt as _;
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::{Context, Window};
 
 use super::{CadenceView, RollbackViewState};
 #[cfg(not(test))]
@@ -77,9 +77,9 @@ impl CadenceView {
                 .title("Archive database and start fresh?")
                 .description("The unreadable database will be moved into a recovery folder. This cannot be undone from Cadence.")
                 .button_props(
-                    gpui_component::dialog::DialogButtonProps::default()
+                    gpui_kit::component::dialog::DialogButtonProps::default()
                         .ok_text("Archive and start fresh")
-                        .ok_variant(gpui_component::button::ButtonVariant::Danger)
+                        .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
                         .cancel_text("Keep database")
                         .show_cancel(true),
                 )

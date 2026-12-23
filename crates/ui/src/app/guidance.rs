@@ -1,8 +1,8 @@
-use gpui::{Context, IntoElement, Window, div, prelude::*, px};
-use gpui_component::{
+use gpui_kit::component::{
     ActiveTheme as _, Placement, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
 };
+use gpui_kit::{Context, IntoElement, Window, div, prelude::*, px};
 
 use crate::{APPLICATION_NAME, BuildInfo};
 use crate::{domain::format_time, store::TimetableRepository};

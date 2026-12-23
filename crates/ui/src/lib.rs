@@ -1,5 +1,5 @@
-use gpui::{App, AsyncApp, Entity, Window, WindowHandle};
-use gpui_component::Root;
+use gpui_kit::component::Root;
+use gpui_kit::{App, AsyncApp, Entity, Window, WindowHandle};
 
 pub(crate) use cadence_core::{calendar, domain, editor, store};
 
@@ -19,7 +19,7 @@ pub struct BuildInfo {
     pub version: &'static str,
     /// Release commit supplied by CI, or `development` for local builds.
     pub commit: &'static str,
-    /// GPUI revision used by the workspace.
+    /// GPUI crate selected by the pinned Kit release.
     pub gpui_revision: &'static str,
 }
 
@@ -33,7 +33,7 @@ impl BuildInfo {
                 Some(commit) => commit,
                 None => "development",
             },
-            gpui_revision: "2b37a3ed5ec75a54f67936630548da03d411d2e8",
+            gpui_revision: "0.3.0 (GPUI Kit 1.1.0)",
         }
     }
 }
@@ -44,7 +44,7 @@ impl BuildInfo {
 ///
 /// - `cx`: Application context receiving Cadence's global registrations.
 pub fn init(cx: &mut App) {
-    gpui_component::init(cx);
+    gpui_kit::init(cx);
     app::init(cx);
 }
 
@@ -68,7 +68,7 @@ pub fn mount(window: &mut Window, cx: &mut App) -> Entity<Root> {
 /// # Errors
 ///
 /// Returns an error when the platform cannot create a new primary window.
-pub fn open_main_window(cx: &AsyncApp) -> gpui::Result<WindowHandle<Root>> {
+pub fn open_main_window(cx: &AsyncApp) -> gpui_kit::Task<gpui_kit::Result<WindowHandle<Root>>> {
     app::open_main_window(cx)
 }
 
@@ -82,8 +82,8 @@ mod tests {
 
         assert_eq!(APPLICATION_NAME, "Cadence");
         assert_eq!(APPLICATION_ID, "io.github.arapsum.Cadence");
-        assert!(!build.version.is_empty());
-        assert!(!build.commit.is_empty());
-        assert_eq!(build.gpui_revision.len(), 40);
+        assert_ne!(build.version, "");
+        assert_ne!(build.commit, "");
+        assert_eq!(build.gpui_revision, "0.3.0 (GPUI Kit 1.1.0)");
     }
 }
