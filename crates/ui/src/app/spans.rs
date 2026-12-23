@@ -47,7 +47,7 @@ impl<'a> SpanLayout<'a> {
         Self::new(
             view.repository.planning().spans.iter().filter(|span| {
                 bounds.is_some_and(|(&first, &last)| span.start <= last && first < span.end)
-                    && view.matches_category(span.category_id)
+                    && view.matches_record(span.category_id, &span.title, span.notes.as_deref())
             }),
             dates,
             max_lanes,
@@ -706,7 +706,10 @@ impl CadenceView {
             .planning()
             .spans
             .iter()
-            .filter(|span| span.contains(date) && self.matches_category(span.category_id))
+            .filter(|span| {
+                span.contains(date)
+                    && self.matches_record(span.category_id, &span.title, span.notes.as_deref())
+            })
             .cloned()
             .collect::<Vec<_>>();
         spans.sort_unstable_by_key(|span| (span.start, Reverse(span.end), span.id));

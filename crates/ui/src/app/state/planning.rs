@@ -16,6 +16,15 @@ use crate::{
 use super::{CadenceView, EventSelection, viewport::shift_date};
 
 impl CadenceView {
+    pub(in crate::app) fn matches_record(
+        &self,
+        id: CategoryId,
+        title: &str,
+        notes: Option<&str>,
+    ) -> bool {
+        self.matches_category(id) && self.repository.planning().filters.matches(id, title, notes)
+    }
+
     pub(in crate::app) fn matches_category(&self, id: CategoryId) -> bool {
         let selected = match self.state.category_filter() {
             CategoryFilter::All => true,

@@ -77,13 +77,18 @@ impl CadenceView {
             .flat_map(|conflict| [conflict.first(), conflict.second()])
             .collect();
         let filter = self.state.category_filter();
+        let filters = &self.repository.planning().filters;
+        let matches = |event: &crate::domain::EventOccurrence| {
+            event_matches_filter(event, filter)
+                && filters.matches(event.category_id(), event.title(), event.notes())
+        };
         let events = visible_events
             .into_iter()
-            .filter(|event| event_matches_filter(event, filter))
+            .filter(matches)
             .collect::<Vec<_>>();
         let day_events = summary_events
             .iter()
-            .filter(|event| event_matches_filter(event, filter))
+            .filter(|event| matches(event))
             .cloned()
             .collect::<Vec<_>>();
         let layout_error = |error| format!("Could not lay out calendar: {error:?}");

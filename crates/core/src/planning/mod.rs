@@ -1,5 +1,7 @@
 //! Planning records shared by the calendar, backups and interchange.
 
+pub mod filters;
+
 use std::collections::HashSet;
 
 use jiff::civil::Date;
@@ -30,11 +32,13 @@ impl DateSpan {
 #[serde(default)]
 pub struct PlanningData {
     pub spans: Vec<DateSpan>,
+    pub filters: filters::SavedFilters,
 }
 
 impl PlanningData {
     pub(crate) fn validate(&self, categories: &[Category], events: &[Event]) -> Result<(), String> {
         let known = |id| categories.iter().any(|category| category.id() == id);
+        self.filters.validate(categories)?;
         let mut ids: HashSet<_> = events.iter().map(Event::id).collect();
         for span in &self.spans {
             if !ids.insert(span.id) || !known(span.category_id) {
@@ -49,13 +53,16 @@ impl PlanningData {
 
     #[must_use]
     pub fn category_usage(&self, id: CategoryId) -> usize {
-        self.spans
-            .iter()
-            .filter(|span| span.category_id == id)
-            .count()
+        self.filters.category_usage(id)
+            + self
+                .spans
+                .iter()
+                .filter(|span| span.category_id == id)
+                .count()
     }
 
     pub fn replace_category(&mut self, from: CategoryId, to: CategoryId) {
+        self.filters.replace_category(from, to);
         for span in &mut self.spans {
             if span.category_id == from {
                 span.category_id = to;

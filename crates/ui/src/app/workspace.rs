@@ -125,6 +125,7 @@ fn render_panel(
                 })
                 .child(render_period(view, enabled, compact, cx)),
         )
+        .child(super::filters::active_bar(view,cx))
         .child(content)
         .into_any_element()
 }

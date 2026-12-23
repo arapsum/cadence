@@ -6,6 +6,7 @@ pub mod categories;
 pub mod day;
 pub mod editor;
 pub mod event_card;
+mod filters;
 mod gantt;
 pub mod grid;
 pub mod guidance;

@@ -220,3 +220,42 @@ fn jump_dialog_and_agenda_search_open_real_occurrences(cx: &mut TestAppContext) 
         assert_eq!(event.title(), "System Design");
     });
 }
+
+#[gpui_kit::test]
+fn saved_filter_applies_to_every_workspace_until_cleared(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 1100., 750.);
+    calendar.update_in(&mut cx, |view, window, cx| view.open_filters(window, cx));
+    cx.update(|window, app| {
+        window.render_frame(app);
+        window.click("filter-name", app);
+        window.input("Technical prep", app);
+        window.click("filter-query", app);
+        window.input("system design", app);
+        window.click("save-filter", app);
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert!(cx.debug_bounds("active-filter").is_some());
+    for panel in ["view-month", "view-gantt"] {
+        click(&mut cx, panel);
+        calendar.read_with(&cx, |view, _| {
+            let events = &view.planning_surface().unwrap().events;
+            assert_ne!(events.as_slice(), []);
+            assert!(
+                events
+                    .iter()
+                    .all(|event| event.title().starts_with("System Design"))
+            );
+        });
+    }
+    click(&mut cx, "clear-filter");
+    calendar.read_with(&cx, |view, _| {
+        let saved = &view.repository.planning().filters;
+        assert_eq!(saved.active, None);
+        assert_eq!(saved.entries[0].name, "Technical prep");
+        assert!(view.planning_surface().unwrap().events.len() > 10);
+    });
+}
