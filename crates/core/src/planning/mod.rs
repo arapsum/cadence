@@ -1,6 +1,7 @@
 //! Planning records shared by the calendar, backups and interchange.
 
 pub mod filters;
+pub mod ical;
 pub mod tasks;
 
 use std::collections::HashSet;
@@ -34,6 +35,7 @@ impl DateSpan {
 pub struct PlanningData {
     pub spans: Vec<DateSpan>,
     pub filters: filters::SavedFilters,
+    pub ical_uids: std::collections::BTreeMap<EventId, String>,
     pub tasks: tasks::TaskBoard,
 }
 
