@@ -616,3 +616,34 @@ fn weekly_report_drills_into_days_and_browses_weeks_independently(cx: &mut TestA
         assert_eq!(view.state.selected_date(), date(2026, 12, 20));
     });
 }
+
+#[gpui_kit::test]
+fn weekly_budgets_reject_invalid_minutes_and_update_the_open_report(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 1000., 830.);
+    calendar.update_in(&mut cx, CadenceView::open_weekly_report);
+    settle_sheet(&mut cx);
+    cx.update(|window, app| {
+        window.click("report-budgets", app);
+        window.render_frame(app);
+        window.click(("weekly-allowance", 0_usize), app);
+        window.input("2:61", app);
+        window.click("budgets-save", app);
+    });
+    draw(&mut cx);
+    assert!(cx.debug_bounds("budget-error").is_some());
+    cx.update(|window, app| window.click(("weekly-allowance", 0_usize), app));
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("2:30");
+    draw(&mut cx);
+    cx.update(|window, app| window.click("budgets-save", app));
+    settle_sheet(&mut cx);
+    assert!(cx.debug_bounds("report-budget").is_some());
+    calendar.update_in(&mut cx, |view, window, cx| {
+        let budgets = &view.repository.planning().weekly_budgets;
+        assert_eq!(budgets.values().copied().collect::<Vec<_>>(), [150]);
+        view.undo(window, cx);
+    });
+    settle_sheet(&mut cx);
+    assert!(cx.debug_bounds("report-budget").is_none());
+}

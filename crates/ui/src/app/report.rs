@@ -1,3 +1,5 @@
+mod budgets;
+
 use cadence_core::planning::report::{CategoryWeek, WeeklyReport};
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Placement, Sizable as _, StyledExt as _, WindowExt as _,
@@ -184,13 +186,12 @@ impl ReportPanel {
             .day
             .map_or_else(|| row.minutes(), |i| row.daily_minutes[i]);
         let color = row.category.color_token();
-        div()
+        let budget = row.budget_minutes.filter(|_| self.day.is_none());
+        let header = div()
             .h_flex()
             .gap_2()
             .py_2()
             .text_sm()
-            .border_b_1()
-            .border_color(cx.theme().border)
             .child(category_dot(Some(color), cx.theme()))
             .child(
                 div()
@@ -199,7 +200,54 @@ impl ReportPanel {
                     .truncate()
                     .child(row.category.name().to_owned()),
             )
-            .child(div().font_medium().child(duration(minutes)))
+            .child(div().font_medium().child(duration(minutes)));
+        div()
+            .v_flex()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(header)
+            .when_some(budget, |item, limit| {
+                let limit = u32::from(limit);
+                let (label, color) = if minutes > limit {
+                    (
+                        format!("{} over", duration(minutes - limit)),
+                        cx.theme().danger,
+                    )
+                } else {
+                    (
+                        format!("{} left", duration(limit - minutes)),
+                        category_palette(color, cx.theme()).indicator,
+                    )
+                };
+                item.child(
+                    div()
+                        .h_flex()
+                        .gap_2()
+                        .pb_2()
+                        .debug_selector(|| "report-budget".into())
+                        .child(
+                            div()
+                                .flex_1()
+                                .rounded_sm()
+                                .overflow_hidden()
+                                .h(px(5.))
+                                .bg(cx.theme().border)
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(relative(fraction(minutes.min(limit), limit)))
+                                        .bg(color),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(format!("{} budget", duration(limit))),
+                        )
+                        .child(div().text_xs().font_medium().text_color(color).child(label)),
+                )
+            })
     }
 }
 
@@ -255,6 +303,17 @@ impl Render for ReportPanel {
                     .h_flex()
                     .gap_2()
                     .child(div().flex_1().text_sm().font_semibold().child(heading))
+                    .when(self.day.is_none(), |header| {
+                        header.child(
+                            Button::new("report-budgets")
+                                .small()
+                                .outline()
+                                .label("Set budgets…")
+                                .on_click(cx.listener(|panel, _, window, cx| {
+                                    panel.edit_budgets(window, cx);
+                                })),
+                        )
+                    })
                     .when(self.day.is_some(), |header| {
                         header.child(
                             Button::new("report-entire-week")
