@@ -122,6 +122,9 @@ pub enum CalendarViewModePreference {
 /// Complete persisted application state used by the worker and backup format.
 #[derive(Debug, Clone, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct PersistenceSnapshot {
+    /// Older JSON backups predate the planning records.
+    #[serde(default)]
+    pub planning: crate::planning::PlanningData,
     /// Calendar settings.
     pub settings: Settings,
     /// Startup mode and category filter.
@@ -528,6 +531,7 @@ pub trait TimetableRepository {
     /// - Any persisted table cannot be read.
     fn snapshot(&self) -> Result<PersistenceSnapshot, RepositoryError> {
         Ok(PersistenceSnapshot {
+            planning: crate::planning::PlanningData::default(),
             settings: self.settings()?,
             preferences: self.preferences()?,
             categories: self.categories()?,

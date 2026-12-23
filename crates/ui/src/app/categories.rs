@@ -862,11 +862,12 @@ impl CadenceView {
             return CategoryUsage::default();
         };
         CategoryUsage {
-            events: snapshot
-                .events
-                .iter()
-                .filter(|event| event.category_id() == id)
-                .count(),
+            events: snapshot.planning.category_usage(id)
+                + snapshot
+                    .events
+                    .iter()
+                    .filter(|event| event.category_id() == id)
+                    .count(),
             series: snapshot
                 .recurrence_series
                 .iter()
@@ -990,11 +991,12 @@ fn remove_category_from_snapshot(
         return Err("Keep at least one category.".to_owned());
     }
     let usage = CategoryUsage {
-        events: after
-            .events
-            .iter()
-            .filter(|event| event.category_id() == source)
-            .count(),
+        events: after.planning.category_usage(source)
+            + after
+                .events
+                .iter()
+                .filter(|event| event.category_id() == source)
+                .count(),
         series: after
             .recurrence_series
             .iter()
@@ -1040,6 +1042,7 @@ fn remove_category_from_snapshot(
                     .map_err(|error| error.to_string())?;
             }
         }
+        after.planning.replace_category(source, replacement);
         for series in &mut after.recurrence_series {
             if series.template().category_id == source {
                 let mut draft = series.template();
@@ -1148,6 +1151,7 @@ mod tests {
         )
         .expect("valid exception");
         let before = PersistenceSnapshot {
+            planning: cadence_core::planning::PlanningData::default(),
             settings: crate::domain::Settings::default(),
             preferences: AppPreferences {
                 view_mode: CalendarViewModePreference::Week,

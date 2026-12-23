@@ -24,7 +24,7 @@ use super::{
 };
 
 /// Latest schema version understood by Cadence.
-pub const CURRENT_SCHEMA_VERSION: u32 = 5;
+pub const CURRENT_SCHEMA_VERSION: u32 = 6;
 
 /// Error raised while opening, migrating, validating, or using local storage.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -257,7 +257,21 @@ impl SqliteRepository {
         events.sort_unstable_by_key(Event::id);
         let recurrence_series = self.load_all_series()?;
         let recurrence_exceptions = self.load_all_exceptions()?;
+        let json: String = self
+            .connection
+            .query_row(
+                "SELECT records FROM planning_data WHERE id = 1",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(sqlite_error)?;
+        let planning: crate::planning::PlanningData = serde_json::from_str(&json)
+            .map_err(|error| StorageError::InvalidEntity(error.to_string()))?;
+        planning
+            .validate(&categories, &events)
+            .map_err(StorageError::InvalidEntity)?;
         Ok(PersistenceSnapshot {
+            planning,
             settings,
             preferences,
             categories,
@@ -301,6 +315,13 @@ impl SqliteRepository {
         insert_exceptions(&tx, &snapshot.recurrence_exceptions)?;
         update_settings(&tx, &snapshot.settings)?;
         update_preferences(&tx, &snapshot.preferences)?;
+        let records = serde_json::to_string(&snapshot.planning)
+            .map_err(|error| StorageError::InvalidEntity(error.to_string()))?;
+        tx.execute(
+            "UPDATE planning_data SET records = ?1 WHERE id = 1",
+            [records],
+        )
+        .map_err(sqlite_error)?;
         tx.commit().map_err(sqlite_error)
     }
 
@@ -705,6 +726,9 @@ impl TimetableRepository for SqliteRepository {
         if categories.len() == 1 {
             return Err(RepositoryError::LastCategory);
         }
+        if self.load_snapshot()?.planning.category_usage(id) > 0 {
+            return Err(RepositoryError::CategoryInUse);
+        }
         if self.recurrence_exceptions()?.iter().any(|exception| {
             matches!(
                 exception.kind(),
@@ -840,6 +864,14 @@ fn migrate(connection: &Connection) -> Result<(), StorageError> {
         )
         .map_err(|error| StorageError::Migration(error.to_string()))?;
         tx.pragma_update(None, "user_version", 5_u32)
+            .map_err(|error| StorageError::Migration(error.to_string()))?;
+    }
+    if current < 6 {
+        tx.execute_batch(
+            "CREATE TABLE planning_data (id INTEGER PRIMARY KEY CHECK (id = 1), records TEXT NOT NULL);
+             INSERT INTO planning_data (id, records) VALUES (1, '{}');",
+        ).map_err(|error| StorageError::Migration(error.to_string()))?;
+        tx.pragma_update(None, "user_version", 6_u32)
             .map_err(|error| StorageError::Migration(error.to_string()))?;
     }
     tx.commit()

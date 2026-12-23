@@ -192,6 +192,7 @@ fn failed_snapshot_write_keeps_last_committed_state() {
     repository.create_event(event(201, category.id())).unwrap();
     let before = repository.snapshot().unwrap();
     let invalid = PersistenceSnapshot {
+        planning: cadence_core::planning::PlanningData::default(),
         settings: Settings::default(),
         preferences: AppPreferences::default(),
         categories: vec![category],
@@ -278,7 +279,7 @@ fn version_one_database_migrates_to_current_schema() {
         .unwrap()
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, 6);
 }
 
 #[test]

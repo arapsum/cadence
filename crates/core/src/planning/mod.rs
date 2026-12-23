@@ -1,0 +1,65 @@
+//! Planning records shared by the calendar, backups and interchange.
+
+use std::collections::HashSet;
+
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::domain::{Category, CategoryId, Event, EventId};
+
+/// A date-only event. The end is the first date outside the event.
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
+pub struct DateSpan {
+    pub id: EventId,
+    pub title: String,
+    pub start: Date,
+    pub end: Date,
+    pub category_id: CategoryId,
+    pub notes: Option<String>,
+}
+
+impl DateSpan {
+    #[must_use]
+    pub fn contains(&self, date: Date) -> bool {
+        self.start <= date && date < self.end
+    }
+}
+
+/// Additional calendar records saved in the same transaction as timed events.
+#[derive(Debug, Clone, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanningData {
+    pub spans: Vec<DateSpan>,
+}
+
+impl PlanningData {
+    pub(crate) fn validate(&self, categories: &[Category], events: &[Event]) -> Result<(), String> {
+        let known = |id| categories.iter().any(|category| category.id() == id);
+        let mut ids: HashSet<_> = events.iter().map(Event::id).collect();
+        for span in &self.spans {
+            if !ids.insert(span.id) || !known(span.category_id) {
+                return Err("An all-day event has a duplicate ID or missing category.".into());
+            }
+            if span.start >= span.end || span.title.trim().is_empty() {
+                return Err("All-day events need a title and at least one day.".into());
+            }
+        }
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn category_usage(&self, id: CategoryId) -> usize {
+        self.spans
+            .iter()
+            .filter(|span| span.category_id == id)
+            .count()
+    }
+
+    pub fn replace_category(&mut self, from: CategoryId, to: CategoryId) {
+        for span in &mut self.spans {
+            if span.category_id == from {
+                span.category_id = to;
+            }
+        }
+    }
+}

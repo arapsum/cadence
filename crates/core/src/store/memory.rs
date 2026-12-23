@@ -30,6 +30,7 @@ pub struct InMemoryRepository {
     categories: HashMap<CategoryId, Category>,
     settings: Settings,
     preferences: AppPreferences,
+    planning: crate::planning::PlanningData,
 }
 
 impl InMemoryRepository {
@@ -51,6 +52,7 @@ impl InMemoryRepository {
             categories: HashMap::new(),
             settings,
             preferences: AppPreferences::default(),
+            planning: crate::planning::PlanningData::default(),
         }
     }
 
@@ -84,6 +86,15 @@ impl InMemoryRepository {
         })
     }
 
+    #[must_use]
+    pub const fn planning(&self) -> &crate::planning::PlanningData {
+        &self.planning
+    }
+
+    pub const fn planning_mut(&mut self) -> &mut crate::planning::PlanningData {
+        &mut self.planning
+    }
+
     /// Rebuilds an in-memory cache from a persisted snapshot.
     ///
     /// # Parameters
@@ -103,7 +114,12 @@ impl InMemoryRepository {
     /// - A recurring series or exception references an unknown entity.
     pub fn from_snapshot(snapshot: &PersistenceSnapshot) -> Result<Self, RepositoryError> {
         let mut repository = Self::new(snapshot.settings.clone());
-        repository.preferences = snapshot.preferences.clone();
+        snapshot
+            .planning
+            .validate(&snapshot.categories, &snapshot.events)
+            .map_err(RepositoryError::InvalidEntity)?;
+        repository.planning.clone_from(&snapshot.planning);
+        repository.preferences.clone_from(&snapshot.preferences);
         for category in snapshot.categories.iter().cloned() {
             repository.create_category(category)?;
         }
@@ -401,7 +417,8 @@ impl TimetableRepository for InMemoryRepository {
         if self.categories.len() == 1 {
             return Err(RepositoryError::LastCategory);
         }
-        if self.events.values().any(|event| event.category_id() == id)
+        if self.planning.category_usage(id) != 0
+            || self.events.values().any(|event| event.category_id() == id)
             || self
                 .recurrence_series
                 .values()
@@ -449,6 +466,7 @@ impl TimetableRepository for InMemoryRepository {
         Ok(PersistenceSnapshot {
             settings: self.settings.clone(),
             preferences: self.preferences.clone(),
+            planning: self.planning.clone(),
             categories,
             events,
             recurrence_series: self.recurrence_series()?,
