@@ -13,6 +13,7 @@ use jiff::{
 
 use crate::{
     domain::{CategoryId, EventDraft, EventId, RecurrenceExceptionKind, RecurrenceRule},
+    planning::DateSpan,
     store::PersistenceSnapshot,
 };
 
@@ -54,18 +55,11 @@ pub fn export_calendar(
     }
     for span in &snapshot.planning.spans {
         calendar.begin_event(&uid(span.id, false), timestamp)?;
-        calendar.line(&format!("DTSTART;VALUE=DATE:{}", date(span.start)?));
-        calendar.line(&format!("DTEND;VALUE=DATE:{}", date(span.end)?));
-        calendar.line(if snapshot.planning.free_spans.contains(&span.id) {
-            "TRANSP:TRANSPARENT"
-        } else {
-            "TRANSP:OPAQUE"
-        });
-        calendar.descriptive(
-            &span.title,
-            span.notes.as_deref(),
+        calendar.all_day_event(
+            span,
             categories.get(&span.category_id).copied(),
-        );
+            snapshot.planning.free_spans.contains(&span.id),
+        )?;
         calendar.line("END:VEVENT");
     }
     for series in &snapshot.recurrence_series {
@@ -243,6 +237,23 @@ impl Writer {
             draft.notes.as_deref(),
             categories.get(&draft.category_id).copied(),
         );
+        Ok(())
+    }
+
+    fn all_day_event(
+        &mut self,
+        span: &DateSpan,
+        category: Option<&str>,
+        free: bool,
+    ) -> Result<(), String> {
+        self.line(&format!("DTSTART;VALUE=DATE:{}", date(span.start)?));
+        self.line(&format!("DTEND;VALUE=DATE:{}", date(span.end)?));
+        self.line(if free {
+            "TRANSP:TRANSPARENT"
+        } else {
+            "TRANSP:OPAQUE"
+        });
+        self.descriptive(&span.title, span.notes.as_deref(), category);
         Ok(())
     }
 
