@@ -47,14 +47,19 @@ impl WorkingHours {
     /// # Errors
     /// Returns a message naming the first weekday with an invalid work period.
     pub fn validate(&self) -> Result<(), String> {
-        for (index, hours) in self.days.iter().enumerate() {
+        let weekdays = [
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+            Weekday::Saturday,
+            Weekday::Sunday,
+        ];
+        for (day, hours) in weekdays.into_iter().zip(self.days) {
             if let DayHours::Custom { start, end } = hours
                 && start >= end
             {
-                let day = Weekday::from_monday_zero_offset(
-                    i8::try_from(index).expect("weekday index fits in i8"),
-                )
-                .expect("working hours have exactly seven days");
                 return Err(format!("{day:?} working hours must end after they start."));
             }
         }

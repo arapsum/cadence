@@ -1,23 +1,29 @@
+mod hours;
+
 use cadence_core::planning::availability::{Opening, Schedule};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Placement, Selectable as _, Sizable as _, StyledExt as _,
     WindowExt as _,
     button::{Button, ButtonVariants as _},
 };
-use gpui_kit::{Context, IntoElement, Render, WeakEntity, Window, div, prelude::*, px};
+use gpui_kit::{
+    Context, IntoElement, Render, Subscription, WeakEntity, Window, div, prelude::*, px,
+};
 use jiff::SignedDuration;
 
 use super::{presentation::local_date_time, state::CadenceView};
-use crate::domain::{ClockFormat, format_time};
+use crate::domain::{ClockFormat, DateRange, format_time};
 
 struct Finder {
     owner: WeakEntity<CadenceView>,
+    range: DateRange,
     schedule: Schedule,
     period: String,
     clock: ClockFormat,
     duration: u16,
     buffer: u16,
     saved_buffer: u16,
+    _schedule_subscription: Subscription,
 }
 
 impl CadenceView {
@@ -39,22 +45,31 @@ impl CadenceView {
         let clock = self.settings.clock_format();
         let end = range.end().yesterday().unwrap_or_else(|_| range.start());
         let period = format!(
-            "{} – {}  ·  {} – {}",
+            "{} – {}",
             range.start().strftime("%b %-d"),
-            end.strftime("%b %-d"),
-            format_time(self.settings.day_start(), clock),
-            format_time(self.settings.day_end(), clock)
+            end.strftime("%b %-d")
         );
         let buffer = self.repository.planning().buffer_minutes;
-        let owner = cx.entity().downgrade();
-        let panel = cx.new(|_| Finder {
-            owner,
+        let owner = cx.entity();
+        let panel = cx.new(|cx| Finder {
+            owner: owner.downgrade(),
+            range,
             schedule,
             period,
             clock,
             duration: 30,
             buffer,
             saved_buffer: buffer,
+            _schedule_subscription: cx.observe(&owner, |finder: &mut Finder, owner, cx| {
+                let view = owner.read(cx);
+                let now = local_date_time(view.now, &view.settings);
+                if let Ok(schedule) = Schedule::read(&view.repository, finder.range, now) {
+                    finder.schedule = schedule;
+                    finder.clock = view.settings.clock_format();
+                    finder.saved_buffer = view.repository.planning().buffer_minutes;
+                    cx.notify();
+                }
+            }),
         });
         window.open_sheet_at(Placement::Right, cx, move |sheet, _, _| {
             sheet
@@ -193,8 +208,12 @@ impl Render for Finder {
             count => format!("{count} existing breaks are shorter than this."),
         };
         div().v_flex().gap_2().pb_4()
-            .child(div().text_sm().font_medium().child(self.period.clone()))
-            .child(div().text_xs().text_color(muted).child("Includes hidden categories and all-day events. Each suggestion starts at the beginning of a free interval."))
+            .child(div().flex().gap_2().items_center().justify_between()
+                .child(div().text_sm().font_medium().child(self.period.clone()))
+                .child(Button::new("finder-working-hours").debug_selector(|| "finder-working-hours".into())
+                    .outline().small().label("Working hours")
+                    .on_click(cx.listener(|finder, _, window, cx| hours::open(finder, window, cx)))))
+            .child(div().text_xs().text_color(muted).child("Uses working hours and includes busy events in hidden categories. Each suggestion starts at the beginning of a free interval."))
             .child(div().mt_2().text_sm().font_semibold().child("Event length"))
             .child(self.choices(false,cx))
             .child(div().mt_2().text_sm().font_semibold().child("Buffer between events"))
