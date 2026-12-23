@@ -2,7 +2,7 @@ use std::cmp::Reverse;
 
 use cadence_core::planning::DateSpan;
 use gpui_kit::component::{
-    ActiveTheme as _, IndexPath, StyledExt as _, WindowExt as _,
+    ActiveTheme as _, IndexPath, Selectable as _, Sizable as _, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
     date_picker::{DatePicker, DatePickerEvent, DatePickerState},
     dialog::{DialogAction, DialogButtonProps, DialogClose, DialogFooter},
@@ -154,7 +154,8 @@ fn span_button(
         theme,
     );
     let id = span.id;
-    let label = describe_span(span);
+    let free = view.repository.planning().free_spans.contains(&id);
+    let label = describe_span(span, free);
     let extends_left = span.start < segment_start;
     let extends_right = segment_last.tomorrow().is_ok_and(|next| next < span.end);
     let selector = format!("all-day-span-{id}-{segment_start}");
@@ -175,7 +176,11 @@ fn span_button(
         .when(!extends_right, gpui_kit::Styled::rounded_r_sm)
         .border_1()
         .border_color(palette.indicator)
-        .bg(palette.surface)
+        .bg(if free {
+            theme.background
+        } else {
+            palette.surface
+        })
         .text_color(palette.foreground)
         .text_xs()
         .font_medium()
@@ -197,14 +202,15 @@ fn span_button(
         .into_any_element()
 }
 
-fn describe_span(span: &DateSpan) -> String {
+fn describe_span(span: &DateSpan, free: bool) -> String {
     let start = span.start.strftime("%A, %B %-d, %Y");
     let last = span.end.yesterday().unwrap_or(span.start);
+    let status = if free { "Free" } else { "Busy" };
     if span.start == last {
-        format!("{}, all day on {start}", span.title)
+        format!("{}, all day on {start} · {status}", span.title)
     } else {
         format!(
-            "{}, all day from {start} to {}",
+            "{}, all day from {start} to {} · {status}",
             span.title,
             last.strftime("%A, %B %-d, %Y")
         )
@@ -282,6 +288,7 @@ struct SpanForm {
     last_day: Date,
     category_id: Option<CategoryId>,
     notes: String,
+    free: bool,
 }
 
 impl SpanForm {
@@ -319,6 +326,7 @@ struct SpanEditor {
     last_day: Entity<DatePickerState>,
     category: Entity<SelectState<Vec<SpanCategory>>>,
     error: Option<&'static str>,
+    free: bool,
     focus_title: bool,
     _date_subscription: Subscription,
 }
@@ -377,6 +385,7 @@ impl SpanEditor {
         });
         Self {
             previous_start: initial.start,
+            free: initial.free,
             initial,
             title,
             notes,
@@ -406,7 +415,34 @@ impl SpanEditor {
                 .start()
                 .unwrap_or(self.initial.last_day),
             category_id: self.category.read(cx).selected_value().copied(),
+            free: self.free,
         }
+    }
+
+    fn availability_field(&self, cx: &Context<'_, Self>) -> Div {
+        field(
+            "Availability",
+            div()
+                .flex()
+                .gap_1()
+                .children([("Busy", false), ("Free", true)].map(|(label, free)| {
+                    Button::new(if free { "all-day-free" } else { "all-day-busy" })
+                        .outline()
+                        .small()
+                        .selected(self.free == free)
+                        .toggled(self.free == free)
+                        .label(label)
+                        .tooltip(if free {
+                            "Keep free-time suggestions available"
+                        } else {
+                            "Block free-time suggestions on these dates"
+                        })
+                        .on_click(cx.listener(move |editor, _, _, cx| {
+                            editor.free = free;
+                            cx.notify();
+                        }))
+                })),
+        )
     }
 }
 
@@ -485,6 +521,7 @@ impl Render for SpanEditor {
                 "Category",
                 Select::new(&self.category).placeholder("Choose a category"),
             ))
+            .child(self.availability_field(cx))
             .child(field(
                 "Notes",
                 Textarea::new(&self.notes)
@@ -512,6 +549,7 @@ impl CadenceView {
                 last_day: date,
                 category_id: None,
                 notes: String::new(),
+                free: false,
             },
             window,
             cx,
@@ -543,6 +581,7 @@ impl CadenceView {
             last_day: span.end.yesterday().unwrap_or(span.start),
             category_id: Some(span.category_id),
             notes: span.notes.clone().unwrap_or_default(),
+            free: self.repository.planning().free_spans.contains(&id),
         };
         self.open_span_form(Some(id), initial, window, cx);
     }
@@ -646,7 +685,9 @@ impl CadenceView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let span = match editor.read(cx).draft(cx).into_span(id.unwrap_or_default()) {
+        let draft = editor.read(cx).draft(cx);
+        let free = draft.free;
+        let span = match draft.into_span(id.unwrap_or_default()) {
             Ok(span) => span,
             Err(error) => {
                 editor.update(cx, |editor, cx| {
@@ -657,8 +698,10 @@ impl CadenceView {
             }
         };
         let category = span.category_id;
+        let span_id = span.id;
         let saved = self.commit_plan(window, cx, move |repository| {
-            let spans = &mut repository.planning_mut().spans;
+            let planning = repository.planning_mut();
+            let spans = &mut planning.spans;
             if let Some(id) = id {
                 let current = spans
                     .iter_mut()
@@ -667,6 +710,11 @@ impl CadenceView {
                 *current = span;
             } else {
                 spans.push(span);
+            }
+            if free {
+                planning.free_spans.insert(span_id);
+            } else {
+                planning.free_spans.remove(&span_id);
             }
             Ok(())
         });
@@ -693,12 +741,14 @@ impl CadenceView {
                     owner
                         .update(app, |view, cx| {
                             let deleted = view.commit_plan(window, cx, |repository| {
-                                let spans = &mut repository.planning_mut().spans;
+                                let planning = repository.planning_mut();
+                                let spans = &mut planning.spans;
                                 let index =
                                     spans.iter().position(|span| span.id == id).ok_or_else(
                                         || "That all-day event is no longer available.".to_owned(),
                                     )?;
                                 spans.remove(index);
+                                planning.free_spans.remove(&id);
                                 Ok(())
                             });
                             if deleted {
@@ -712,18 +762,17 @@ impl CadenceView {
     }
 
     fn list_spans(&self, date: Date, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let mut spans = self
-            .repository
-            .planning()
+        let planning = self.repository.planning();
+        let mut spans = planning
             .spans
             .iter()
             .filter(|span| {
                 span.contains(date)
                     && self.matches_record(span.category_id, &span.title, span.notes.as_deref())
             })
-            .cloned()
+            .map(|span| (span.clone(), planning.free_spans.contains(&span.id)))
             .collect::<Vec<_>>();
-        spans.sort_unstable_by_key(|span| (span.start, Reverse(span.end), span.id));
+        spans.sort_unstable_by_key(|(span, _)| (span.start, Reverse(span.end), span.id));
         let owner = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, _, _| {
             let spans = spans.clone();
@@ -741,14 +790,14 @@ impl CadenceView {
                                 (dialog_window.viewport_size().height.as_f32() - 180.0).max(120.0)
                             ))
                             .overflow_y_scroll()
-                            .children(spans.iter().map(|span| {
+                            .children(spans.iter().map(|(span, free)| {
                                 let owner = owner.clone();
                                 let id = span.id;
                                 Button::new(format!("list-all-day-event-{id}"))
                                     .ghost()
                                     .w_full()
                                     .label(span.title.clone())
-                                    .tooltip(describe_span(span))
+                                    .tooltip(describe_span(span, *free))
                                     .on_click(move |_, window, app| {
                                         window.close_dialog(app);
                                         owner
@@ -816,6 +865,7 @@ mod tests {
             last_day: day,
             category_id: Some(original.category_id),
             notes: "  Venue  ".into(),
+            free: false,
         };
 
         let saved = form.clone().into_span(original.id).unwrap();
@@ -891,13 +941,17 @@ mod tests {
             window.click(format!("calendar-{last}-0-4"), app);
         });
         cx.run_until_parked();
-        cx.update(|window, app| window.click("all-day-event-save", app));
+        cx.update(|window, app| {
+            window.click("all-day-free", app);
+            window.click("all-day-event-save", app);
+        });
         let saved = calendar.read_with(&cx, |view, _| {
             let [saved] = view.repository.planning().spans.as_slice() else {
                 panic!("the all-day editor should save one event");
             };
             assert_eq!(saved.title, "Winter break");
             assert_eq!((saved.start, saved.end), (first, last.tomorrow().unwrap()));
+            assert!(view.repository.planning().free_spans.contains(&saved.id));
             saved.clone()
         });
 
@@ -916,6 +970,10 @@ mod tests {
         });
         calendar.read_with(&cx, |view, _| {
             assert_eq!(view.repository.planning().spans, []);
+            assert_eq!(
+                view.repository.planning().free_spans,
+                std::collections::BTreeSet::new()
+            );
         });
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(1));
@@ -924,6 +982,7 @@ mod tests {
         assert!(cx.debug_bounds(first_segment).is_none());
         cx.update(|window, app| window.click("undo", app));
         calendar.read_with(&cx, |view, _| {
+            assert!(view.repository.planning().free_spans.contains(&saved.id));
             assert_eq!(view.repository.planning().spans, [saved]);
         });
         cx.update(TestWindowExt::render_frame);
