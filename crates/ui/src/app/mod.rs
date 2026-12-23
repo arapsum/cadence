@@ -16,6 +16,7 @@ mod ical;
 pub mod interaction;
 mod month;
 pub mod presentation;
+mod report;
 mod runtime;
 mod settings_window;
 pub mod sidebar;

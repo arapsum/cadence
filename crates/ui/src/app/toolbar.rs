@@ -180,12 +180,13 @@ fn planning_menu(interactive: bool, cx: &Context<'_, CadenceView>) -> impl IntoE
         .disabled(!interactive)
         .label("Plan")
         .icon(IconName::ChevronDown)
-        .tooltip("Free time, templates, filters, tasks and all-day events")
+        .tooltip("Tasks, templates, availability, filters and weekly reports")
         .dropdown_menu(move |menu, _, _| {
             let filters_owner = owner.clone();
             let tasks_owner = owner.clone();
             let span_owner = owner.clone();
             let templates = owner.clone();
+            let report = owner.clone();
             let finder = owner.clone();
             menu.item(
                 PopupMenuItem::new("Find free time…").on_click(move |_, window, app| {
@@ -218,6 +219,13 @@ fn planning_menu(interactive: bool, cx: &Context<'_, CadenceView>) -> impl IntoE
                             .update(app, |view, cx| view.open_tasks(window, cx))
                             .ok();
                     }),
+            )
+            .item(
+                PopupMenuItem::new("Weekly report…").on_click(move |_, window, app| {
+                    report
+                        .update(app, |view, cx| view.open_weekly_report(window, cx))
+                        .ok();
+                }),
             )
             .item(
                 PopupMenuItem::new("New all-day event…")

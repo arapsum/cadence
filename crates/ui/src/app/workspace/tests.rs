@@ -593,3 +593,26 @@ fn a_template_starts_a_new_event_on_the_selected_day_and_removal_can_be_undone(
         assert_eq!(view.repository.planning().templates.len(), 1);
     });
 }
+
+#[gpui_kit::test]
+fn weekly_report_drills_into_days_and_browses_weeks_independently(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 640., 480.);
+    calendar.update_in(&mut cx, CadenceView::open_weekly_report);
+    settle_sheet(&mut cx);
+    assert!(cx.debug_bounds("weekly-report-2026-12-20").is_some());
+    assert!(cx.debug_bounds("report-day-6").unwrap().right() <= px(640.));
+    click(&mut cx, "report-day-1");
+    assert!(cx.debug_bounds("report-entire-week").is_some());
+    click(&mut cx, "report-entire-week");
+    assert!(cx.debug_bounds("report-entire-week").is_none());
+    cx.update(|window, app| window.click("report-next", app));
+    draw(&mut cx);
+    assert!(cx.debug_bounds("weekly-report-2026-12-27").is_some());
+    cx.update(|window, app| window.click("report-previous", app));
+    draw(&mut cx);
+    assert!(cx.debug_bounds("weekly-report-2026-12-20").is_some());
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.state.selected_date(), date(2026, 12, 20));
+    });
+}
