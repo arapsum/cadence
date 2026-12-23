@@ -3,6 +3,7 @@
 pub mod availability;
 pub mod filters;
 pub mod ical;
+pub mod report;
 pub mod tasks;
 pub mod templates;
 
