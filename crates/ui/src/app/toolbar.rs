@@ -1,5 +1,5 @@
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
     select::{Select, SelectItem},
@@ -180,16 +180,24 @@ fn planning_menu(interactive: bool, cx: &Context<'_, CadenceView>) -> impl IntoE
         .disabled(!interactive)
         .label("Plan")
         .icon(IconName::ChevronDown)
-        .tooltip("Free time, saved filters, tasks and all-day events")
+        .tooltip("Free time, templates, filters, tasks and all-day events")
         .dropdown_menu(move |menu, _, _| {
             let filters_owner = owner.clone();
             let tasks_owner = owner.clone();
             let span_owner = owner.clone();
+            let templates = owner.clone();
             let finder = owner.clone();
             menu.item(
                 PopupMenuItem::new("Find free time…").on_click(move |_, window, app| {
                     finder
                         .update(app, |view, cx| view.open_finder(window, cx))
+                        .ok();
+                }),
+            )
+            .item(
+                PopupMenuItem::new("Event templates…").on_click(move |_, window, app| {
+                    templates
+                        .update(app, |view, cx| view.open_templates(window, cx))
                         .ok();
                 }),
             )

@@ -1,6 +1,7 @@
 mod form;
 mod inspector;
 mod recurrence;
+mod templates;
 mod undo;
 mod workflow;
 

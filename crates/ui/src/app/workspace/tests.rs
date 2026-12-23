@@ -40,6 +40,14 @@ fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, app| window.draw(app).clear(app));
 }
 
+fn settle_sheet(cx: &mut VisualTestContext) {
+    draw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.run_until_parked();
+    draw(cx);
+}
+
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx
         .debug_bounds(selector)
@@ -533,5 +541,55 @@ fn gantt_saves_the_visible_plan_without_changing_task_links(cx: &mut TestAppCont
         assert_eq!(board.baselines, []);
         assert_eq!(board.dependencies, [link]);
         assert!(view.repository.event(task).unwrap().is_some());
+    });
+}
+
+#[gpui_kit::test]
+fn a_template_starts_a_new_event_on_the_selected_day_and_removal_can_be_undone(
+    cx: &mut TestAppContext,
+) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (calendar, mut cx) = fixture(cx, 1040., 750.);
+    let original = calendar.read_with(&cx, |view, _| {
+        view.visible_surface_events(view.state.view_mode())[0].clone()
+    });
+    calendar.update_in(&mut cx, |view, window, cx| {
+        view.inspect_event(original.id(), original.date(), window, cx);
+    });
+    draw(&mut cx);
+    cx.update(|window, app| {
+        window.click("save-as-template", app);
+        window.render_frame(app);
+        window.click("template-save", app);
+    });
+    cx.update(gpui_kit::component::WindowExt::close_all_dialogs);
+    let target = date(2027, 2, 1);
+    calendar.update_in(&mut cx, |view, window, cx| {
+        assert_eq!(view.repository.planning().templates.len(), 1);
+        view.go_to_date(target, cx);
+        view.open_templates(window, cx);
+    });
+    settle_sheet(&mut cx);
+    cx.update(|window, app| window.click(("template-use", 0_usize), app));
+    draw(&mut cx);
+    assert!(cx.debug_bounds("event-editor-form").is_some());
+    cx.update(|window, app| window.click("event-save", app));
+    calendar.update_in(&mut cx, |view, window, cx| {
+        let saved = view
+            .repository
+            .events(DateRange::day(target).unwrap())
+            .unwrap();
+        assert_eq!(saved.len(), 1);
+        let mut expected = original.draft();
+        expected.date = target;
+        assert_eq!(saved[0].draft(), expected);
+        view.open_templates(window, cx);
+    });
+    settle_sheet(&mut cx);
+    cx.update(|window, app| window.click(("template-remove", 0_usize), app));
+    calendar.update_in(&mut cx, |view, window, cx| {
+        assert_eq!(view.repository.planning().templates, []);
+        view.undo(window, cx);
+        assert_eq!(view.repository.planning().templates.len(), 1);
     });
 }
