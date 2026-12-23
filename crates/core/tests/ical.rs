@@ -85,6 +85,8 @@ fn preview_checks_overlaps_and_duplicates_without_mutating_the_timetable() {
     )
     .unwrap();
     assert_eq!(chosen.included, BTreeSet::from([1, 2]));
+    assert!(matches!(chosen.statuses[0], ImportStatus::Conflict(_)));
+    assert_eq!(chosen.statuses[1], ImportStatus::Ready);
     let merged = chosen.into_snapshot();
     assert!(merged.events.iter().any(|item| item.title() == "Overlap"));
 

@@ -383,3 +383,66 @@ fn editor_previews_short_breaks_without_changing_the_schedule(cx: &mut TestAppCo
     draw(&mut cx);
     assert!(cx.debug_bounds("buffer-notice").is_some());
 }
+
+#[gpui_kit::test]
+fn ical_preview_switches_overlapping_choices_and_undo_restores_the_plan(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    use std::fs;
+    let (calendar, mut cx) = fixture(cx, 1100., 820.);
+    let before = calendar.read_with(&cx, |view, _| view.repository.snapshot().unwrap());
+    let base = std::env::temp_dir().join(format!("cadence-ical-{}", uuid::Uuid::now_v7()));
+    let input = base.with_extension("input.ics");
+    let exported = base.with_extension("ics");
+    fs::write(
+        &input,
+        concat!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n",
+            "BEGIN:VEVENT\r\nUID:a@example.org\r\nSUMMARY:Original option\r\n",
+            "DTSTART:20270105T090000\r\nDTEND:20270105T100000\r\nEND:VEVENT\r\n",
+            "BEGIN:VEVENT\r\nUID:b@example.org\r\nSUMMARY:Preferred option\r\n",
+            "DTSTART:20270105T093000\r\nDTEND:20270105T110000\r\nEND:VEVENT\r\n",
+            "BEGIN:VEVENT\r\nUID:c@example.org\r\nSUMMARY:Retreat\r\n",
+            "DTSTART;VALUE=DATE:20270106\r\nDTEND;VALUE=DATE:20270109\r\nEND:VEVENT\r\n",
+            "END:VCALENDAR\r\n",
+        ),
+    )
+    .unwrap();
+    calendar.update_in(&mut cx, |view, window, cx| view.import_ical(window, cx));
+    assert!(cx.did_prompt_for_paths());
+    cx.simulate_path_prompt_response(|_| Some(vec![input.clone()]));
+    cx.run_until_parked();
+    fs::remove_file(input).unwrap();
+    draw(&mut cx);
+    let row = |index: usize| ("ical-select-entry", index);
+    cx.update(|window, app| {
+        assert_eq!(window.find(row(0)).checked(), Some(true));
+        assert_eq!(window.find(row(1)).disabled(), Some(true));
+        window.click(row(0), app);
+    });
+    draw(&mut cx);
+    cx.update(|window, app| window.click(row(1), app));
+    draw(&mut cx);
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.repository.snapshot().unwrap(), before);
+    });
+    cx.update(|window, app| {
+        assert_eq!(window.find(row(0)).disabled(), Some(true));
+        assert_eq!(window.find(row(1)).checked(), Some(true));
+        window.click("ical-import-confirm", app);
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    calendar.update_in(&mut cx, CadenceView::export_ical);
+    assert!(cx.did_prompt_for_new_path());
+    cx.simulate_new_path_selection(|_| Some(base));
+    cx.run_until_parked();
+    let data = fs::read_to_string(&exported).unwrap();
+    fs::remove_file(exported).unwrap();
+    assert!(data.contains("SUMMARY:Preferred option"));
+    assert!(!data.contains("SUMMARY:Original option"));
+    assert!(data.contains("DTEND;VALUE=DATE:20270109"));
+    calendar.update_in(&mut cx, CadenceView::undo);
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.repository.snapshot().unwrap(), before);
+    });
+}

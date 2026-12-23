@@ -1,7 +1,6 @@
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
-    rc::Rc,
 };
 
 use cadence_core::planning::ical::{CalendarImport, ImportStatus, export_to_path, review_import};
@@ -124,7 +123,6 @@ impl CadenceView {
                 return;
             }
         };
-        let calendar = Rc::new(calendar);
         let all = (0..calendar.entries().len()).collect();
         let review = match review_import(&calendar, &snapshot, &all, Timestamp::now()) {
             Ok(review) => review,
@@ -144,7 +142,6 @@ impl CadenceView {
             filename,
             calendar,
             snapshot,
-            selected: review.included.clone(),
             included: review.included,
             statuses: review.statuses,
         });
@@ -162,35 +159,81 @@ impl CadenceView {
 struct CalendarPreview {
     owner: WeakEntity<CadenceView>,
     filename: String,
-    calendar: Rc<CalendarImport>,
+    calendar: CalendarImport,
     snapshot: PersistenceSnapshot,
-    selected: BTreeSet<usize>,
     included: BTreeSet<usize>,
     statuses: Vec<ImportStatus>,
 }
 
 impl CalendarPreview {
-    fn refresh(&mut self) -> Result<(), String> {
-        let review = review_import(
-            &self.calendar,
-            &self.snapshot,
-            &self.selected,
-            Timestamp::now(),
-        )?;
-        self.statuses = review.statuses;
-        self.included = review.included;
-        Ok(())
+    fn toggle(
+        &mut self,
+        index: usize,
+        checked: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let mut selected = self.included.clone();
+        if checked {
+            selected.insert(index);
+        } else {
+            selected.remove(&index);
+        }
+        match review_import(&self.calendar, &self.snapshot, &selected, Timestamp::now()) {
+            Ok(review) => {
+                self.statuses = review.statuses;
+                self.included = review.included;
+                cx.notify();
+            }
+            Err(error) => {
+                window.push_notification(Notification::error(error), cx);
+            }
+        }
     }
 
-    fn toggle(&mut self, index: usize, checked: bool, cx: &mut Context<'_, Self>) {
-        if checked {
-            self.selected.insert(index);
-        } else {
-            self.selected.remove(&index);
-        }
-        if self.refresh().is_ok() {
-            cx.notify();
-        }
+    fn entry_row(&self, index: usize, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        let entry = &self.calendar.entries()[index];
+        let status = &self.statuses[index];
+        let reason = match status {
+            ImportStatus::Ready => None,
+            ImportStatus::Duplicate => {
+                Some("Already in the timetable or selected for import.".to_owned())
+            }
+            ImportStatus::Conflict(reason) | ImportStatus::Unsupported(reason) => {
+                Some(reason.clone())
+            }
+        };
+        let muted = cx.theme().muted_foreground;
+        let detail = |text: String| div().text_xs().text_color(muted).child(text);
+        let checkbox = Checkbox::new(("ical-select-entry", index))
+            .checked(self.included.contains(&index))
+            .disabled(!matches!(status, ImportStatus::Ready))
+            .accessibility_label(format!("Import {}", entry.title()))
+            .on_click(cx.listener(move |preview, checked, window, cx| {
+                preview.toggle(index, *checked, window, cx);
+            }));
+        div()
+            .h_flex()
+            .items_start()
+            .gap_2()
+            .p_2()
+            .rounded_md()
+            .bg(cx.theme().muted)
+            .child(checkbox)
+            .child(
+                div()
+                    .min_w_0()
+                    .v_flex()
+                    .gap_1()
+                    .flex_1()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_medium()
+                            .child(entry.title().to_owned()),
+                    )
+                    .children(entry.schedule_label().into_iter().chain(reason).map(detail)),
+            )
     }
 
     fn commit(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -207,7 +250,7 @@ impl CalendarPreview {
                 return;
             }
         };
-        let review = match review_import(&self.calendar, &source, &self.selected, Timestamp::now())
+        let review = match review_import(&self.calendar, &source, &self.included, Timestamp::now())
         {
             Ok(review) => review,
             Err(error) => {
@@ -276,39 +319,68 @@ impl Render for CalendarPreview {
             .count();
         let count = self.included.len();
         let max_height = (window.viewport_size().height.as_f32() - 250.0).clamp(100.0, 410.0);
-        div().v_flex().gap_3().pb_3()
-            .child(div().text_sm().font_medium().child(self.filename.clone()))
-            .child(div().text_sm().text_color(theme.muted_foreground).child(if self.statuses.is_empty() {
-                "This file contains no calendar events.".to_owned()
-            } else {
-                format!("{count} to import · {duplicates} duplicates · {conflicts} overlaps · {unsupported} unsupported")
-            }))
-            .when(conflicts > 0, |content| content.child(div().text_sm().text_color(theme.muted_foreground)
-                .child("Only entries without overlaps are added. To keep a different entry from this file, clear the one that blocks it.")))
-            .when(!self.statuses.is_empty(), |content| content.child(
-                div().id("ical-preview-entries").max_h(px(max_height)).overflow_y_scroll().v_flex().gap_1()
-                    .children(self.calendar.entries().iter().zip(&self.statuses).enumerate().map(|(index, (entry, status))| {
-                        let status_label = match status {
-                            ImportStatus::Ready => None,
-                            ImportStatus::Duplicate => Some("Already in the timetable or selected above.".to_owned()),
-                            ImportStatus::Conflict(reason) | ImportStatus::Unsupported(reason) => Some(reason.clone()),
-                        };
-                        let checked = self.selected.contains(&index);
-                        div().h_flex().items_start().gap_2().p_2().rounded_md().bg(theme.muted)
-                            .child(Checkbox::new(("ical-select-entry", index)).checked(checked)
-                                .disabled(!checked && matches!(status, ImportStatus::Unsupported(_) | ImportStatus::Duplicate))
-                                .accessibility_label(format!("Import {}", entry.title()))
-                                .on_click(cx.listener(move |preview, checked, _, cx| preview.toggle(index, *checked, cx))))
-                            .child(div().min_w_0().v_flex().gap_1().flex_1()
-                                .child(div().text_sm().font_medium().child(entry.title().to_owned()))
-                                .when_some(entry.schedule_label(), |row, when| row.child(div().text_xs().text_color(theme.muted_foreground).child(when)))
-                                .when_some(status_label, |row, status| row.child(div().text_xs().text_color(theme.muted_foreground).child(status))))
-                    })),
-            ))
-            .child(div().h_flex().justify_end().gap_2()
-                .child(Button::new("ical-import-cancel").outline().label("Cancel").on_click(|_, window, cx| window.close_dialog(cx)))
-                .child(Button::new("ical-import-confirm").primary().label("Import selected").disabled(count == 0)
-                    .on_click(cx.listener(|preview, _, window, cx| preview.commit(window, cx)))))
+        let summary = if self.statuses.is_empty() {
+            "This file contains no calendar events.".to_owned()
+        } else {
+            format!(
+                "{count} to import · {duplicates} duplicates · {conflicts} overlaps · {unsupported} unsupported"
+            )
+        };
+        let hint =
+            "To choose a different event from this file, clear the overlapping selection first.";
+        let cancel = Button::new("ical-import-cancel")
+            .outline()
+            .label("Cancel")
+            .on_click(|_, window, cx| window.close_dialog(cx));
+        let confirm = Button::new("ical-import-confirm")
+            .primary()
+            .label("Import selected")
+            .disabled(count == 0)
+            .on_click(cx.listener(|preview, _, window, cx| preview.commit(window, cx)));
+        div()
+            .v_flex()
+            .gap_3()
+            .pb_3()
+            .child(
+                div()
+                    .text_sm()
+                    .font_medium()
+                    .truncate()
+                    .child(self.filename.clone()),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(theme.muted_foreground)
+                    .child(summary),
+            )
+            .when(conflicts > 0, |content| {
+                content.child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.muted_foreground)
+                        .child(hint),
+                )
+            })
+            .when(!self.statuses.is_empty(), |content| {
+                content.child(
+                    div()
+                        .id("ical-preview-entries")
+                        .max_h(px(max_height))
+                        .overflow_y_scroll()
+                        .v_flex()
+                        .gap_1()
+                        .children((0..self.statuses.len()).map(|index| self.entry_row(index, cx))),
+                )
+            })
+            .child(
+                div()
+                    .h_flex()
+                    .justify_end()
+                    .gap_2()
+                    .child(cancel)
+                    .child(confirm),
+            )
     }
 }
 

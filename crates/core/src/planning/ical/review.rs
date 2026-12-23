@@ -21,7 +21,7 @@ pub enum ImportStatus {
     Ready,
     /// A matching item or UID is already represented.
     Duplicate,
-    /// An existing or earlier selected timed occurrence overlaps this item.
+    /// An existing or selected timed occurrence overlaps this item.
     Conflict(String),
     /// This entry cannot be represented in Cadence.
     Unsupported(String),
@@ -61,7 +61,7 @@ pub fn review_import(
         return Err("The timetable time zone changed. Open the calendar file again.".to_owned());
     }
     let mut snapshot = source.clone();
-    let mut statuses = Vec::with_capacity(calendar.entries().len());
+    let mut statuses = vec![ImportStatus::Ready; calendar.entries().len()];
     let mut included = BTreeSet::new();
     let mut uids = source
         .events
@@ -83,23 +83,29 @@ pub fn review_import(
                 .unwrap_or_else(|| local_uid(id, routine))
         })
         .collect::<HashSet<_>>();
-    for (index, entry) in calendar.entries().iter().enumerate() {
+    // Check unselected rows against the complete selection, even when a
+    // conflicting event occurs later in the file. Preserve file order within
+    // each group so the initial "select all" preview is deterministic.
+    let indices = 0..calendar.entries().len();
+    let chosen = indices.clone().filter(|index| selected.contains(index));
+    let remaining = indices.filter(|index| !selected.contains(index));
+    for index in chosen.chain(remaining) {
+        let entry = &calendar.entries()[index];
         let (event, routine) = match &entry.item {
             Ok(item) => item,
             Err(reason) => {
-                statuses.push(ImportStatus::Unsupported(reason.clone()));
+                statuses[index] = ImportStatus::Unsupported(reason.clone());
                 continue;
             }
         };
         if entry.uid.as_ref().is_some_and(|uid| uids.contains(uid))
             || duplicate_content(&snapshot, event, routine.as_ref())
         {
-            statuses.push(ImportStatus::Duplicate);
+            statuses[index] = ImportStatus::Duplicate;
             continue;
         }
         match prepare_item(&snapshot, event, routine.as_ref(), timestamp) {
             Ok(item) => {
-                statuses.push(ImportStatus::Ready);
                 if selected.contains(&index) {
                     let id = item.append(&mut snapshot);
                     if let Some(uid) = &entry.uid {
@@ -110,11 +116,10 @@ pub fn review_import(
                 }
             }
             Err(RepositoryError::ScheduleConflict(conflict)) => {
-                statuses.push(ImportStatus::Conflict(
-                    RepositoryError::ScheduleConflict(conflict).to_string(),
-                ));
+                statuses[index] =
+                    ImportStatus::Conflict(RepositoryError::ScheduleConflict(conflict).to_string());
             }
-            Err(error) => statuses.push(ImportStatus::Unsupported(error.to_string())),
+            Err(error) => statuses[index] = ImportStatus::Unsupported(error.to_string()),
         }
     }
     Ok(ImportReview {
