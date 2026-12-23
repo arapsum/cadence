@@ -2,17 +2,80 @@ use gpui_kit::{Context, Window};
 use jiff::{Span, Timestamp, civil::Date};
 
 use crate::{
+    app::history::{CalendarChange, ChangeKind},
     app::{
         gantt::GanttScale,
         presentation::{SurfaceSnapshot, local_date_time},
         workspace::WorkspaceMode,
     },
-    domain::{CalendarError, DateRange},
+    calendar::CategoryFilter,
+    domain::{CalendarError, CategoryId, DateRange},
+    store::{InMemoryRepository, TimetableRepository},
 };
 
 use super::{CadenceView, EventSelection, viewport::shift_date};
 
 impl CadenceView {
+    pub(in crate::app) fn matches_category(&self, id: CategoryId) -> bool {
+        let selected = match self.state.category_filter() {
+            CategoryFilter::All => true,
+            CategoryFilter::Only(active) => active == id,
+        };
+        selected
+            && self.snapshot.as_ref().is_some_and(|snapshot| {
+                snapshot
+                    .categories
+                    .iter()
+                    .any(|c| c.id() == id && c.is_visible())
+            })
+    }
+
+    /// Stage related records on a private copy. Publish them together only
+    /// after validating the entire plan, including imported or linked items.
+    pub(in crate::app) fn commit_plan(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+        update: impl FnOnce(&mut InMemoryRepository) -> Result<(), String>,
+    ) -> bool {
+        if !self.is_calendar_editable() {
+            return false;
+        }
+        let prepare = || {
+            let before = self.repository.snapshot().map_err(|e| e.to_string())?;
+            let mut edited = self.repository.clone();
+            update(&mut edited)?;
+            let after = edited.snapshot().map_err(|e| e.to_string())?;
+            let validated = InMemoryRepository::from_snapshot(&after).map_err(|e| e.to_string())?;
+            Ok::<_, String>((before, after, validated))
+        };
+        let (before, after, validated) = match prepare() {
+            Ok(data) => data,
+            Err(error) => {
+                self.show_error(error, window, cx);
+                return false;
+            }
+        };
+        if before == after {
+            return true;
+        }
+        let rollback = self.rollback_view_state();
+        self.repository = validated;
+        self.refresh_snapshot();
+        self.persist_snapshot(
+            before.clone(),
+            rollback,
+            super::HistoryEffect::Record(CalendarChange::Snapshot {
+                before: Box::new(before),
+                after: Box::new(after),
+                kind: ChangeKind::Plan,
+            }),
+            cx,
+        );
+        cx.notify();
+        true
+    }
+
     pub(super) fn subscribe_calendar_focus(
         &mut self,
         window: &mut Window,

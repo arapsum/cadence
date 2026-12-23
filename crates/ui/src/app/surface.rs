@@ -11,6 +11,7 @@ use crate::{calendar::CalendarViewMode, domain::format_time};
 use super::{
     actions, grid,
     presentation::{dates_in_range, local_date_time},
+    spans,
     state::CadenceView,
     style::{
         DAY_HEADER_HEIGHT, MIN_COLUMN_WIDTH, MINUTES_PER_DAY, MINUTES_PER_HOUR, PIXELS_PER_MINUTE,
@@ -135,6 +136,9 @@ pub(super) fn render(
 
     let scroll_handle = view.viewport(calendar_mode).handle.clone();
     let scroll_offset = scroll_handle.offset();
+    let (all_day_height, all_day_strip) =
+        render_all_day_strip(view, mode, plane_width, scroll_offset.x, cx);
+    let body_top = DAY_HEADER_HEIGHT + all_day_height;
     let update_view = cx.entity().downgrade();
     let drop_view = update_view.clone();
     let cancel_view = update_view.clone();
@@ -142,7 +146,7 @@ pub(super) fn render(
     let body = div()
         .id(format!("{}-calendar-plane-scroll", mode.key()))
         .absolute()
-        .top(px(DAY_HEADER_HEIGHT))
+        .top(px(body_top))
         .left(px(TIME_GUTTER_WIDTH))
         .right(px(0.0))
         .bottom(px(0.0))
@@ -190,7 +194,7 @@ pub(super) fn render(
             cx,
         ));
     let header = render_header(view, mode, plane_width, column_width, scroll_offset, cx);
-    let gutter = render_time_gutter(view, mode, scroll_offset, cx);
+    let gutter = render_time_gutter(view, mode, scroll_offset, body_top, cx);
     let week_focus = view.week_viewport_focus.clone();
     let focus_week_surface = cx.listener(|view, _, window, cx| {
         view.week_viewport_focus.focus(window, cx);
@@ -251,12 +255,90 @@ pub(super) fn render(
         })
         .child(body)
         .child(header)
+        .children(all_day_strip)
         .child(gutter)
         .child(corner)
         .vertical_scrollbar(&scroll_handle)
         .when(mode.has_horizontal_scroll(), |this| {
             this.horizontal_scrollbar(&scroll_handle)
         })
+}
+
+fn render_all_day_strip(
+    view: &CadenceView,
+    mode: SurfaceMode,
+    plane_width: f32,
+    offset: gpui_kit::Pixels,
+    cx: &Context<'_, CadenceView>,
+) -> (f32, Option<gpui_kit::AnyElement>) {
+    const ROW_HEIGHT: f32 = 20.0;
+    let Some(snapshot) = view.surface_snapshot(mode.calendar_mode()) else {
+        return (0.0, None);
+    };
+    let dates = dates_in_range(snapshot.range);
+    let layout = spans::SpanLayout::for_view(view, &dates, 2);
+    let lane_height = layout.height(ROW_HEIGHT);
+    if lane_height == 0.0 {
+        return (0.0, None);
+    }
+    let has_more = layout.hidden.iter().any(|count| *count > 0);
+    let height = lane_height + if has_more { ROW_HEIGHT } else { 0.0 } + 5.0;
+    let theme = cx.theme();
+    let strip = div()
+        .id(format!("{}-all-day-strip", mode.key()))
+        .absolute()
+        .top(px(DAY_HEADER_HEIGHT))
+        .left_0()
+        .right_0()
+        .h(px(height))
+        .bg(theme.background)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left_0()
+                .w(px(TIME_GUTTER_WIDTH))
+                .flex()
+                .items_center()
+                .justify_center()
+                .border_r_1()
+                .border_color(theme.border)
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child("All day"),
+        )
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(TIME_GUTTER_WIDTH))
+                .right_0()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(3.0))
+                        .left(offset)
+                        .w(px(plane_width))
+                        .v_flex()
+                        .child(layout.render_lanes(view, &dates, ROW_HEIGHT, cx))
+                        .when(has_more, |this| {
+                            this.child(div().flex().h(px(ROW_HEIGHT)).children(
+                                dates.iter().zip(&layout.hidden).map(|(&date, &count)| {
+                                    div().flex_1().min_w_0().when(count > 0, |this| {
+                                        this.child(spans::render_more_spans(view, date, count, cx))
+                                    })
+                                }),
+                            ))
+                        }),
+                ),
+        )
+        .into_any_element();
+    (height, Some(strip))
 }
 
 fn render_header(
@@ -437,6 +519,7 @@ fn render_time_gutter(
     view: &CadenceView,
     mode: SurfaceMode,
     scroll_offset: gpui_kit::Point<gpui_kit::Pixels>,
+    body_top: f32,
     cx: &Context<'_, CadenceView>,
 ) -> gpui_kit::AnyElement {
     let labels = (0_u16..=MINUTES_PER_DAY / MINUTES_PER_HOUR).map(|hour| {
@@ -454,7 +537,7 @@ fn render_time_gutter(
     });
     div()
         .absolute()
-        .top(px(DAY_HEADER_HEIGHT))
+        .top(px(body_top))
         .left(px(0.0))
         .w(px(TIME_GUTTER_WIDTH))
         .bottom(px(0.0))

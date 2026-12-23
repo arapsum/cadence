@@ -16,6 +16,7 @@ pub mod presentation;
 mod runtime;
 mod settings_window;
 pub mod sidebar;
+mod spans;
 pub mod state;
 pub mod style;
 pub mod surface;

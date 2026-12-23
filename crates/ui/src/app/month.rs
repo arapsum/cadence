@@ -14,6 +14,7 @@ use crate::domain::{CategoryColor, DateRange, EventOccurrence, OccurrenceId, for
 
 use super::{
     presentation::{dates_in_range, day_index, local_date_time},
+    spans::SpanLayout,
     state::CadenceView,
     style::category_palette,
 };
@@ -144,15 +145,36 @@ pub(super) fn render(
         cx,
     };
     let rows = dates.chunks(DAYS_PER_WEEK).map(|week| {
+        let spans = SpanLayout::for_view(view, week, if month.metrics.compact { 1 } else { 2 });
+        let span_row_height = month.metrics.event_height() + 2.0;
+        let spans_height = spans.height(span_row_height);
+        let top_padding = if month.metrics.compact { 1.0 } else { 4.0 };
         div()
+            .relative()
             .flex()
             .flex_1()
-            .min_h(px(month.metrics.minimum_row_height()))
+            .min_h(px(month.metrics.minimum_row_height() + spans_height))
             .border_b_1()
             .border_color(cx.theme().border.opacity(0.72))
             .children(week.iter().enumerate().map(|(column, &date)| {
-                month.render_day(column, date, events_on(&snapshot.events, date))
+                month.render_day(
+                    column,
+                    date,
+                    events_on(&snapshot.events, date),
+                    spans_height,
+                    spans.hidden[column],
+                )
             }))
+            .when(spans_height > 0.0, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px(top_padding + month.metrics.header_height() + 2.0))
+                        .child(spans.render_lanes(view, week, span_row_height, cx)),
+                )
+            })
     });
     let scroll = &view.month_focus.scroll;
     div()
@@ -212,13 +234,21 @@ struct MonthGrid<'a, 'cx> {
 }
 
 impl MonthGrid<'_, '_> {
-    fn render_day(&self, column: usize, date: Date, events: &[EventOccurrence]) -> Div {
+    fn render_day(
+        &self,
+        column: usize,
+        date: Date,
+        events: &[EventOccurrence],
+        spans_height: f32,
+        hidden_spans: usize,
+    ) -> Div {
         let theme = self.cx.theme();
         let in_month = date.month() == self.selected.month();
         let selected = date == self.selected;
         let date_name = date.strftime("%A, %B %-d, %Y").to_string();
         let in_tab_order = self.view.month_focus.tab_date == Some(date);
-        let (visible, hidden) = split_events(events, self.metrics.event_limit);
+        let (visible, hidden_timed) = split_events(events, self.metrics.event_limit);
+        let hidden = hidden_timed + hidden_spans;
         div()
             .v_flex()
             .flex_1()
@@ -233,6 +263,9 @@ impl MonthGrid<'_, '_> {
             .when(!in_month, |this| this.bg(theme.muted.opacity(0.36)))
             .when(selected, |this| this.bg(theme.primary.opacity(0.10)))
             .child(self.render_day_header(date, &date_name, in_month, in_tab_order))
+            .when(spans_height > 0.0, |this| {
+                this.child(div().h(px(spans_height - 2.0)).flex_shrink_0())
+            })
             .children(
                 visible
                     .iter()

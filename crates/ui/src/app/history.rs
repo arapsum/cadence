@@ -8,6 +8,8 @@ const HISTORY_LIMIT: usize = 100;
 /// User-facing operation represented by a calendar-history entry.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(super) enum ChangeKind {
+    /// One undoable change to the planning records and any related events.
+    Plan,
     /// A new event was created.
     Create,
     /// An event's editable fields were changed.
@@ -36,6 +38,7 @@ impl ChangeKind {
     /// A lowercase operation label suitable for a status message.
     pub(super) const fn label(self) -> &'static str {
         match self {
+            Self::Plan => "update plan",
             Self::Create => "create event",
             Self::Edit => "edit event",
             Self::Move => "move event",

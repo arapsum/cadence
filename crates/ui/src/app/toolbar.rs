@@ -330,6 +330,7 @@ fn add_secondary_items(
     window: &mut Window,
     cx: &mut gpui_kit::Context<'_, PopupMenu>,
 ) -> PopupMenu {
+    let span_owner = owner.clone();
     let agenda_owner = owner.clone();
     let export_owner = owner.clone();
     let import_owner = owner.clone();
@@ -339,6 +340,16 @@ fn add_secondary_items(
     let selection_owner = owner.clone();
     let menu = menu
         .separator()
+        .item(
+            PopupMenuItem::new("New all-day event…")
+                .icon(IconName::Calendar)
+                .disabled(!interactive)
+                .on_click(move |_, window, app| {
+                    span_owner
+                        .update(app, |view, cx| view.open_span_editor(window, cx))
+                        .ok();
+                }),
+        )
         .item(
             PopupMenuItem::new("Select events")
                 .disabled(!interactive || !selectable_events)
