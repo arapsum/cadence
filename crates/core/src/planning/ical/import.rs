@@ -54,10 +54,17 @@ impl ImportEntry {
                     end.strftime("%H:%M")
                 )
             }
-            Schedule::AllDay { start, end } => match end.yesterday() {
-                Ok(last) if last != start => format!("{start} to {last} · All day"),
-                _ => format!("{start} · All day"),
-            },
+            Schedule::AllDay { start, end, free } => {
+                let label = if free {
+                    "All day · Free"
+                } else {
+                    "All day · Busy"
+                };
+                match end.yesterday() {
+                    Ok(last) if last != start => format!("{start} to {last} · {label}"),
+                    _ => format!("{start} · {label}"),
+                }
+            }
         };
         Some(if let Some(routine) = routine {
             let repeat = match routine.rule {
@@ -573,7 +580,9 @@ fn parse_event(properties: &Properties, timezone: &TimeZone) -> Result<CalendarE
             if end <= start {
                 return Err("The all-day end date must follow the start date.".to_owned());
             }
-            Schedule::AllDay { start, end }
+            let free = one(properties, "TRANSP")
+                .is_some_and(|value| value.value.eq_ignore_ascii_case("TRANSPARENT"));
+            Schedule::AllDay { start, end, free }
         }
         (DateValue::Timed(original, source), end) => {
             let start = local_datetime(original, source.as_ref(), timezone)?;

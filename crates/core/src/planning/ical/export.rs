@@ -56,6 +56,11 @@ pub fn export_calendar(
         calendar.begin_event(&uid(span.id, false), timestamp)?;
         calendar.line(&format!("DTSTART;VALUE=DATE:{}", date(span.start)?));
         calendar.line(&format!("DTEND;VALUE=DATE:{}", date(span.end)?));
+        calendar.line(if snapshot.planning.free_spans.contains(&span.id) {
+            "TRANSP:TRANSPARENT"
+        } else {
+            "TRANSP:OPAQUE"
+        });
         calendar.descriptive(
             &span.title,
             span.notes.as_deref(),
