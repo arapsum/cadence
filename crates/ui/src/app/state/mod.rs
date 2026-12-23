@@ -3,6 +3,7 @@ mod calendar;
 mod lifecycle;
 mod manipulation;
 mod persistence;
+mod planning;
 mod selection;
 mod viewport;
 
@@ -49,8 +50,12 @@ pub(super) struct CadenceView {
     pub(super) event_selection: EventSelection,
     pub(super) settings: Settings,
     pub(super) state: CalendarState,
+    pub(super) workspace: super::workspace::WorkspaceMode,
+    pub(super) month_focus: super::month::MonthFocus,
+    pub(super) gantt_scale: super::gantt::GanttScale,
     pub(super) day_plan_open: bool,
     pub(super) day_plan_focus: FocusHandle,
+    pub(super) calendar_focus: FocusHandle,
     pub(super) week_viewport_focus: FocusHandle,
     pub(super) day_plan_previous_focus: Option<FocusHandle>,
     pub(super) category_filter: Entity<SelectState<Vec<FilterOption>>>,

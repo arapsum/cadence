@@ -1,7 +1,10 @@
 use gpui_kit::{Context, ScrollHandle, Window, point, px};
 use jiff::{SignedDuration, civil::Date};
 
-use crate::calendar::CalendarViewMode;
+use crate::{
+    app::{gantt::GanttScale, workspace::WorkspaceMode},
+    calendar::CalendarViewMode,
+};
 
 use super::super::{
     presentation::{SurfaceSnapshot, day_index, local_date_time},
@@ -166,12 +169,15 @@ impl CadenceView {
     }
 
     fn sync_week_scroll(&mut self, column_width: f32, cx: &mut Context<'_, Self>) {
+        if self.workspace != WorkspaceMode::Week {
+            return;
+        }
         let scroll_left = (-self.week_viewport.handle.offset().x.as_f32()).max(0.0);
         let column_count = self
             .snapshot
             .as_ref()
             .map_or(WEEK_VISIBLE_DAYS + WEEK_BUFFER_DAYS * 2, |snapshot| {
-                crate::app::presentation::dates_in_range(snapshot.week.range).len()
+                crate::app::presentation::dates_in_range(snapshot.primary.range).len()
             });
         let rebase = week_rebase_delta(
             self.week_buffer_start,
@@ -221,7 +227,10 @@ impl CadenceView {
         if self.snapshot.is_none() {
             return "No calendar loaded".to_owned();
         }
-        if self.state.view_mode() == CalendarViewMode::Day {
+        if self.workspace == WorkspaceMode::Month {
+            return self.state.selected_date().strftime("%B %Y").to_string();
+        }
+        if self.workspace == WorkspaceMode::Gantt && self.gantt_scale == GanttScale::Day {
             return self
                 .state
                 .selected_date()
@@ -680,7 +689,7 @@ mod tests {
                 view.snapshot
                     .as_ref()
                     .unwrap()
-                    .week
+                    .primary
                     .events
                     .iter()
                     .any(|event| event.id() == sentinel_id)

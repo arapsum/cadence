@@ -85,6 +85,20 @@ impl DateRange {
         Self::new(start, end)
     }
 
+    /// Complete calendar weeks that intersect the month containing `date`.
+    ///
+    /// Adjacent months contribute only enough dates to fill the first and last
+    /// rows. A four-week February therefore needs exactly 28 cells.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the outer week boundaries cannot be represented.
+    pub fn month_grid(date: Date, week_start: WeekStart) -> Result<Self, CalendarError> {
+        let start = start_of_week(date.first_of_month(), week_start)?;
+        let end = Self::week(date.last_of_month(), week_start)?.end();
+        Self::new(start, end)
+    }
+
     /// Returns the first included date.
     #[must_use]
     pub const fn start(self) -> Date {

@@ -111,7 +111,6 @@ pub(super) fn render_titlebar_actions(
     let width = window.viewport_size().width.as_f32();
     let show_filter = width >= 960.0;
     let show_today = width >= 760.0;
-    let show_navigation = width >= 1_160.0;
     let interactive = view.is_interactive();
     let filter = Select::new(&view.category_filter)
         .w(px(156.0))
@@ -145,20 +144,9 @@ pub(super) fn render_titlebar_actions(
         .flex()
         .items_center()
         .gap_2()
-        .when(show_navigation, |this| {
-            this.child(render_navigation(view, true, cx))
-        })
-        .when(show_today && !show_navigation, |this| {
-            this.child(today_button)
-        })
+        .when(show_today, |this| this.child(today_button))
         .child(new_event_button)
-        .child(render_overflow_menu(
-            view,
-            show_filter,
-            show_today,
-            show_navigation,
-            cx,
-        ));
+        .child(render_overflow_menu(view, show_filter, show_today, cx));
 
     div()
         .flex()
@@ -229,7 +217,6 @@ fn render_overflow_menu(
     view: &CadenceView,
     show_filter: bool,
     show_today: bool,
-    show_navigation: bool,
     cx: &Context<'_, CadenceView>,
 ) -> impl IntoElement {
     let owner = cx.entity().downgrade();
@@ -258,13 +245,7 @@ fn render_overflow_menu(
         .icon(IconName::Ellipsis)
         .tooltip("More timetable actions")
         .dropdown_menu(move |menu, window, cx| {
-            let menu = add_navigation_items(
-                menu,
-                owner.clone(),
-                interactive,
-                show_navigation,
-                show_today,
-            );
+            let menu = add_navigation_items(menu, owner.clone(), interactive, show_today);
             let menu = add_filter_items(
                 menu,
                 &owner,
@@ -289,35 +270,8 @@ fn add_navigation_items(
     menu: PopupMenu,
     owner: gpui_kit::WeakEntity<CadenceView>,
     interactive: bool,
-    show_navigation: bool,
     show_today: bool,
 ) -> PopupMenu {
-    let menu = if show_navigation {
-        menu
-    } else {
-        let previous_owner = owner.clone();
-        let next_owner = owner.clone();
-        menu.item(
-            PopupMenuItem::new("Previous period")
-                .icon(IconName::ChevronLeft)
-                .disabled(!interactive)
-                .on_click(move |_, _, cx| {
-                    previous_owner
-                        .update(cx, |view, cx| view.shift_period(false, cx))
-                        .ok();
-                }),
-        )
-        .item(
-            PopupMenuItem::new("Next period")
-                .icon(IconName::ChevronRight)
-                .disabled(!interactive)
-                .on_click(move |_, _, cx| {
-                    next_owner
-                        .update(cx, |view, cx| view.shift_period(true, cx))
-                        .ok();
-                }),
-        )
-    };
     if show_today {
         menu
     } else {
@@ -478,64 +432,4 @@ fn add_appearance_items(
                 }),
         )
     })
-}
-
-fn render_navigation(
-    view: &CadenceView,
-    compact: bool,
-    cx: &Context<'_, CadenceView>,
-) -> gpui_kit::AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .rounded_md()
-                .border_1()
-                .border_color(cx.theme().border)
-                .child(
-                    Button::new("previous-period")
-                        .ghost()
-                        .small()
-                        .icon(IconName::ChevronLeft)
-                        .tooltip("Previous period (Alt+Left)")
-                        .on_click(cx.listener(|this, _, _, cx| this.shift_period(false, cx))),
-                )
-                .child(
-                    Button::new("navigation-today")
-                        .ghost()
-                        .small()
-                        .label("Today")
-                        .on_click(cx.listener(|this, _, _, cx| this.go_to_today(cx))),
-                )
-                .child(
-                    Button::new("next-period")
-                        .ghost()
-                        .small()
-                        .icon(IconName::ChevronRight)
-                        .tooltip("Next period (Alt+Right)")
-                        .on_click(cx.listener(|this, _, _, cx| this.shift_period(true, cx))),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .min_w(px(if compact { 164.0 } else { 176.0 }))
-                .h(px(32.0))
-                .px_3()
-                .text_center()
-                .text_sm()
-                .font_medium()
-                .rounded_md()
-                .border_1()
-                .border_color(cx.theme().border)
-                .child(Icon::new(IconName::Calendar).small())
-                .child(view.range_label()),
-        )
-        .into_any_element()
 }

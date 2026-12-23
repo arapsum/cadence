@@ -1,0 +1,185 @@
+use gpui_kit::component::Root;
+use gpui_kit::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
+use jiff::civil::{Date, date};
+
+use super::{CadenceView, GanttScale, WorkspaceMode};
+use crate::{
+    app::actions,
+    calendar::CategoryFilter,
+    domain::DateRange,
+    store::{InMemoryRepository, TimetableRepository, seed_sample_week},
+};
+
+fn seed(view: &mut CadenceView, start: Date, cx: &mut gpui_kit::Context<'_, CadenceView>) {
+    view.repository = InMemoryRepository::new(view.settings.clone());
+    seed_sample_week(&mut view.repository, start, view.now).unwrap();
+    view.go_to_date(start, cx);
+}
+
+fn fixture(
+    cx: &mut TestAppContext,
+    width: f32,
+    height: f32,
+) -> (Entity<CadenceView>, VisualTestContext) {
+    cx.update(gpui_kit::init);
+    cx.update(actions::bind);
+    let mut captured = None;
+    let window = cx.open_window(size(px(width), px(height)), |window, cx| {
+        let calendar = cx.new(|cx| CadenceView::new(window, cx));
+        calendar.update(cx, |view, cx| seed(view, date(2026, 12, 20), cx));
+        captured = Some(calendar.clone());
+        Root::new(calendar, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    cx.run_until_parked();
+    draw(&mut cx);
+    (captured.unwrap(), cx)
+}
+
+fn draw(cx: &mut VisualTestContext) {
+    cx.update(|window, app| window.draw(app).clear(app));
+}
+
+fn click(cx: &mut VisualTestContext, selector: &'static str) {
+    let bounds = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("missing {selector}"));
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    draw(cx);
+}
+
+#[gpui_kit::test]
+fn month_and_gantt_drill_down_at_the_minimum_window_size(cx: &mut TestAppContext) {
+    let (calendar, mut cx) = fixture(cx, 640., 480.);
+    click(&mut cx, "view-month");
+    let calendar_bounds = cx.debug_bounds("month-calendar").unwrap();
+    assert!(calendar_bounds.size.height > px(300.));
+    click(&mut cx, "month-more-2026-12-21");
+    assert!(cx.debug_bounds("day-plan-sheet").is_some());
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.state.selected_date(), date(2026, 12, 21));
+        assert!(view.snapshot.as_ref().unwrap().day.events.len() > 1);
+    });
+    cx.simulate_keystrokes("escape");
+    draw(&mut cx);
+    click(&mut cx, "month-new-event-2026-12-30");
+    assert!(cx.debug_bounds("event-editor-form").is_some());
+    cx.update(gpui_kit::component::WindowExt::close_all_dialogs);
+    draw(&mut cx);
+    click(&mut cx, "view-gantt");
+    assert!(cx.debug_bounds("gantt-surface").is_some());
+    let next = cx.debug_bounds("next-period").unwrap();
+    assert!(next.right() <= px(640.));
+    click(&mut cx, "gantt-scale-day");
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.gantt_scale, GanttScale::Day);
+        assert_eq!(
+            view.planning_surface().unwrap().range,
+            DateRange::day(date(2026, 12, 21)).unwrap()
+        );
+    });
+    click(&mut cx, "gantt-event-row-0");
+    assert!(cx.debug_bounds("event-inspector-details").is_some());
+    calendar.read_with(&cx, |view, _| {
+        let first = &view.planning_surface().unwrap().events[0];
+        assert_eq!(view.state.selected_event(), Some(first.id()));
+    });
+}
+
+#[gpui_kit::test]
+fn calendar_shortcuts_stay_active_across_views(cx: &mut TestAppContext) {
+    let (_, mut cx) = fixture(cx, 1180., 760.);
+    for (shortcut, panel) in [
+        ("ctrl-2", "month-workspace-panel"),
+        ("ctrl-3", "gantt-workspace-panel"),
+        ("ctrl-1", "week-workspace-panel"),
+    ] {
+        cx.simulate_keystrokes(shortcut);
+        draw(&mut cx);
+        assert!(
+            cx.debug_bounds(panel).is_some(),
+            "{shortcut} should show {panel}"
+        );
+    }
+    cx.simulate_keystrokes("ctrl-g");
+    draw(&mut cx);
+    assert!(cx.debug_bounds("date-go").is_some());
+}
+
+#[gpui_kit::test]
+fn month_arrow_keys_and_enter_open_the_focused_date(cx: &mut TestAppContext) {
+    let (calendar, mut cx) = fixture(cx, 1200., 800.);
+    for key in ["ctrl-2", "right", "down", "enter"] {
+        cx.simulate_keystrokes(key);
+        draw(&mut cx);
+    }
+    cx.simulate_event(gpui_kit::KeyUpEvent {
+        keystroke: gpui_kit::Keystroke::parse("enter").unwrap(),
+    });
+    draw(&mut cx);
+    assert!(cx.debug_bounds("day-plan-sheet").is_some());
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.state.selected_date(), date(2026, 12, 28));
+    });
+}
+
+#[gpui_kit::test]
+fn successive_month_shortcuts_follow_the_selected_date_across_years(cx: &mut TestAppContext) {
+    let (calendar, mut cx) = fixture(cx, 1000., 700.);
+    for (key, selected) in [
+        ("ctrl-2", date(2026, 12, 20)),
+        ("alt-right", date(2027, 1, 20)),
+        ("alt-right", date(2027, 2, 20)),
+        ("alt-left", date(2027, 1, 20)),
+    ] {
+        cx.simulate_keystrokes(key);
+        draw(&mut cx);
+        calendar.read_with(&cx, |view, _| {
+            assert_eq!(view.state.selected_date(), selected);
+        });
+    }
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.state.selected_date(), date(2027, 1, 20));
+        assert_eq!(view.range_label(), "January 2027");
+    });
+    cx.simulate_keystrokes("ctrl-3");
+    draw(&mut cx);
+    assert!(cx.debug_bounds("gantt-workspace-panel").is_some());
+    assert!(cx.debug_bounds("gantt-create-event").is_some());
+}
+
+#[gpui_kit::test]
+fn navigation_uses_active_period_and_keeps_the_category_filter(cx: &mut TestAppContext) {
+    let (calendar, mut cx) = fixture(cx, 1200., 800.);
+    calendar.update_in(&mut cx, |view, window, cx| {
+        let category = view.snapshot.as_ref().unwrap().categories[0].id();
+        view.state
+            .set_category_filter(CategoryFilter::Only(category));
+        view.switch_workspace(WorkspaceMode::Month, window, cx);
+        assert_ne!(view.planning_surface().unwrap().events, []);
+        assert!(
+            view.planning_surface()
+                .unwrap()
+                .events
+                .iter()
+                .all(|event| event.category_id() == category)
+        );
+        view.go_to_date(date(2024, 1, 31), cx);
+        view.shift_period(true, cx);
+        assert_eq!(view.state.selected_date(), date(2024, 2, 29));
+        assert_eq!(view.range_label(), "February 2024");
+        view.switch_workspace(WorkspaceMode::Gantt, window, cx);
+        view.shift_period(true, cx);
+        assert_eq!(view.state.selected_date(), date(2024, 3, 7));
+        view.set_gantt_scale(GanttScale::Day, cx);
+        view.shift_period(false, cx);
+        assert_eq!(view.state.selected_date(), date(2024, 3, 6));
+        view.switch_workspace(WorkspaceMode::Week, window, cx);
+        assert!(
+            view.visible_week_range()
+                .unwrap()
+                .contains(date(2024, 3, 6))
+        );
+        assert_eq!(view.state.category_filter(), CategoryFilter::Only(category));
+    });
+}

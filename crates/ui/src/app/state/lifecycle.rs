@@ -82,8 +82,12 @@ impl CadenceView {
             event_selection: super::EventSelection::default(),
             settings,
             state,
+            workspace: super::super::workspace::WorkspaceMode::Week,
+            month_focus: super::super::month::MonthFocus::default(),
+            gantt_scale: super::super::gantt::GanttScale::default(),
             day_plan_open: false,
             day_plan_focus: cx.focus_handle(),
+            calendar_focus: cx.focus_handle(),
             week_viewport_focus: cx.focus_handle(),
             day_plan_previous_focus: None,
             category_filter,
@@ -107,6 +111,7 @@ impl CadenceView {
             subscriptions: Vec::new(),
         };
 
+        this.subscribe_calendar_focus(window, cx);
         this.subscribe_category_filter(cx);
         super::super::appearance::apply(&this.appearance, Some(window), cx);
         this.subscriptions
@@ -362,6 +367,7 @@ impl CadenceView {
                     self.settings.week_starts_on(),
                     CalendarViewMode::Week,
                 );
+                self.workspace = super::super::workspace::WorkspaceMode::Week;
                 self.set_week_window_start(today);
                 let filter = snapshot
                     .preferences

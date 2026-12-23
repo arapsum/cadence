@@ -44,12 +44,20 @@ impl std::fmt::Display for EditorCommitError {
 
 impl CadenceView {
     pub(in crate::app) fn new_event(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.new_event_on(self.state.selected_date(), window, cx);
+    }
+
+    pub(in crate::app) fn new_event_on(
+        &mut self,
+        date: Date,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if !self.is_calendar_editable() {
             return;
         }
         let (today, current_time) =
             crate::app::presentation::local_date_time(self.now, &self.settings);
-        let date = self.state.selected_date();
         let (start_time, end_time) = crate::editor::default_times(
             date,
             today,

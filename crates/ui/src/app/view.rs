@@ -10,13 +10,15 @@ use crate::components::title_bar::CadenceTitleBar;
 use super::{
     actions,
     state::{CadenceView, PersistenceState},
-    toolbar, workspace,
+    toolbar,
+    workspace::{self, WorkspaceMode},
 };
 
 impl Render for CadenceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let error = self.error.clone();
         div()
+            .track_focus(&self.calendar_focus)
             .key_context(actions::CALENDAR_CONTEXT)
             .on_action(cx.listener(|this, _: &actions::PreviousPeriod, _, cx| {
                 this.shift_period(false, cx);
@@ -26,6 +28,18 @@ impl Render for CadenceView {
             }))
             .on_action(cx.listener(|this, _: &actions::GoToToday, _, cx| {
                 this.go_to_today(cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::GoToDate, window, cx| {
+                this.open_date_picker(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowWeek, window, cx| {
+                this.switch_workspace(WorkspaceMode::Week, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowMonth, window, cx| {
+                this.switch_workspace(WorkspaceMode::Month, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowGantt, window, cx| {
+                this.switch_workspace(WorkspaceMode::Gantt, window, cx);
             }))
             .on_action(cx.listener(|this, _: &actions::NewEvent, window, cx| {
                 this.new_event(window, cx);

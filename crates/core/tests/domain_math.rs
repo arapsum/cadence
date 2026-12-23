@@ -35,6 +35,22 @@ fn week_boundaries_support_sunday_and_monday_starts() {
 }
 
 #[test]
+fn month_grid_covers_only_intersecting_weeks() {
+    let february = DateRange::month_grid(date(2021, 2, 12), WeekStart::Monday).unwrap();
+    assert_eq!(february.start(), date(2021, 2, 1));
+    assert_eq!(february.end(), date(2021, 3, 1));
+
+    let leap = DateRange::month_grid(date(2024, 2, 29), WeekStart::Sunday).unwrap();
+    assert_eq!(leap.start(), date(2024, 1, 28));
+    assert_eq!(leap.end(), date(2024, 3, 3));
+
+    let december = DateRange::month_grid(date(2024, 12, 1), WeekStart::Monday).unwrap();
+    assert_eq!(december.start(), date(2024, 11, 25));
+    assert_eq!(december.end(), date(2025, 1, 6));
+    assert!(DateRange::month_grid(Date::MAX, WeekStart::Sunday).is_err());
+}
+
+#[test]
 fn leap_days_and_year_boundaries_are_preserved() {
     let range = DateRange::week(date(2024, 2, 29), WeekStart::Sunday).unwrap();
     assert_eq!(range.start(), date(2024, 2, 25));

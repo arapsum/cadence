@@ -20,7 +20,7 @@ pub(super) struct SurfaceSnapshot {
 #[derive(Clone)]
 pub(super) struct WorkspaceSnapshot {
     pub(super) day: SurfaceSnapshot,
-    pub(super) week: SurfaceSnapshot,
+    pub(super) primary: SurfaceSnapshot,
     pub(super) categories: Vec<Category>,
     pub(super) summary_events: Vec<EventOccurrence>,
     pub(super) conflict_ids: HashSet<crate::domain::OccurrenceId>,
@@ -30,7 +30,7 @@ impl WorkspaceSnapshot {
     pub(super) const fn surface(&self, mode: CalendarViewMode) -> &SurfaceSnapshot {
         match mode {
             CalendarViewMode::Day => &self.day,
-            CalendarViewMode::Week => &self.week,
+            CalendarViewMode::Week => &self.primary,
         }
     }
 }

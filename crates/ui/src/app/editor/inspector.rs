@@ -187,6 +187,10 @@ impl CadenceView {
         if !self.is_calendar_editable() {
             return;
         }
+        if date != self.state.selected_date() {
+            self.state.select_date(date);
+            self.refresh_snapshot();
+        }
         self.state.select_event(event_id, date);
         let event = match self.repository.occurrence(event_id) {
             Ok(Some(event)) => event,

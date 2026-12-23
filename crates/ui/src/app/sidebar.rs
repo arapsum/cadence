@@ -22,6 +22,7 @@ pub(super) fn render(
     cx: &Context<'_, CadenceView>,
 ) -> impl IntoElement {
     let owner = cx.entity().downgrade();
+    let day_owner = owner.clone();
     let agenda_owner = owner.clone();
     let settings_owner = owner.clone();
     let interactive = view.is_interactive();
@@ -31,14 +32,28 @@ pub(super) fn render(
         .map_or(&[][..], |snapshot| snapshot.categories.as_slice());
     let only_category = categories.len() == 1;
     let summary = DailySummary::from_view(view);
+    let (today, _) = local_date_time(view.now, &view.settings);
+    let selected = view.state.selected_date();
+    let summary_label = if selected == today {
+        "Today at a glance".to_owned()
+    } else {
+        selected.strftime("%a, %b %-d").to_string()
+    };
 
     let navigation = SidebarGroup::new("Views").child(
         SidebarMenu::new()
             .child(
-                SidebarMenuItem::new("Week")
-                    .icon(IconName::LayoutDashboard)
-                    .active(true)
-                    .disable(true),
+                SidebarMenuItem::new("Day plan")
+                    .icon(IconName::Calendar)
+                    .active(view.day_plan_open)
+                    .disable(!view.is_calendar_editable())
+                    .on_click(move |_, window, app| {
+                        day_owner
+                            .update(app, |view, cx| {
+                                view.open_day_plan(view.state.selected_date(), window, cx);
+                            })
+                            .ok();
+                    }),
             )
             .child(
                 SidebarMenuItem::new("Agenda")
@@ -150,7 +165,7 @@ pub(super) fn render(
         .header(render_plan(view, collapsed, cx))
         .child(navigation)
         .child(categories_group)
-        .footer(render_summary(&summary, collapsed, cx))
+        .footer(render_summary(&summary, summary_label, collapsed, cx))
 }
 
 fn render_plan(
@@ -287,6 +302,7 @@ impl DailySummary {
 
 fn render_summary(
     summary: &DailySummary,
+    label: String,
     collapsed: bool,
     cx: &Context<'_, CadenceView>,
 ) -> gpui_kit::AnyElement {
@@ -328,7 +344,7 @@ fn render_summary(
                 .items_center()
                 .gap_2()
                 .child(Icon::new(IconName::ChartPie).text_color(cx.theme().muted_foreground))
-                .child(div().text_sm().font_semibold().child("Today at a glance")),
+                .child(div().text_sm().font_semibold().child(label)),
         )
         .child(
             div()
