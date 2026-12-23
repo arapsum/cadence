@@ -11,6 +11,7 @@ mod gantt;
 pub mod grid;
 pub mod guidance;
 pub mod history;
+mod ical;
 pub mod interaction;
 mod month;
 pub mod presentation;

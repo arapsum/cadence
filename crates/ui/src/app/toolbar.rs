@@ -332,6 +332,58 @@ fn add_filter_items(
     )
 }
 
+fn add_data_items(
+    menu: PopupMenu,
+    owner: &gpui_kit::WeakEntity<CadenceView>,
+    interactive: bool,
+) -> PopupMenu {
+    let ical_import = owner.clone();
+    let ical_export = owner.clone();
+    let export_owner = owner.clone();
+    let import_owner = owner.clone();
+    menu.separator()
+        .item(
+            PopupMenuItem::new("Import iCalendar…")
+                .disabled(!interactive)
+                .on_click(move |_, window, app| {
+                    ical_import
+                        .update(app, |view, cx| view.import_ical(window, cx))
+                        .ok();
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Export iCalendar…")
+                .disabled(!interactive)
+                .on_click(move |_, window, app| {
+                    ical_export
+                        .update(app, |view, cx| view.export_ical(window, cx))
+                        .ok();
+                }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Export backup")
+                .icon(IconName::File)
+                .disabled(!interactive)
+                .on_click(move |_, window, cx| {
+                    export_owner
+                        .update(cx, |view, cx| view.export_backup(window, cx))
+                        .ok();
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Restore backup…")
+                .icon(IconName::FolderOpen)
+                .disabled(!interactive)
+                .on_click(move |_, window, cx| {
+                    import_owner
+                        .update(cx, |view, cx| view.import_backup(window, cx))
+                        .ok();
+                }),
+        )
+        .separator()
+}
+
 fn add_secondary_items(
     menu: PopupMenu,
     owner: &gpui_kit::WeakEntity<CadenceView>,
@@ -345,8 +397,6 @@ fn add_secondary_items(
     let tasks_owner = owner.clone();
     let span_owner = owner.clone();
     let agenda_owner = owner.clone();
-    let export_owner = owner.clone();
-    let import_owner = owner.clone();
     let appearance_owner = owner.clone();
     let settings_owner = owner.clone();
     let about_owner = owner.clone();
@@ -399,36 +449,16 @@ fn add_secondary_items(
                         .update(cx, |view, cx| view.open_agenda(window, cx))
                         .ok();
                 }),
-        )
-        .item(
-            PopupMenuItem::new("Export backup")
-                .icon(IconName::File)
-                .disabled(!interactive)
-                .on_click(move |_, window, cx| {
-                    export_owner
-                        .update(cx, |view, cx| view.export_backup(window, cx))
-                        .ok();
-                }),
-        )
-        .item(
-            PopupMenuItem::new("Restore backup…")
-                .icon(IconName::FolderOpen)
-                .disabled(!interactive)
-                .on_click(move |_, window, cx| {
-                    import_owner
-                        .update(cx, |view, cx| view.import_backup(window, cx))
-                        .ok();
-                }),
-        )
-        .item(
-            PopupMenuItem::new("Settings")
-                .icon(IconName::Settings)
-                .on_click(move |_, window, cx| {
-                    settings_owner
-                        .update(cx, |_, cx| CadenceView::open_settings(window, cx))
-                        .ok();
-                }),
         );
+    let menu = add_data_items(menu, owner, interactive).item(
+        PopupMenuItem::new("Settings")
+            .icon(IconName::Settings)
+            .on_click(move |_, window, cx| {
+                settings_owner
+                    .update(cx, |_, cx| CadenceView::open_settings(window, cx))
+                    .ok();
+            }),
+    );
     let menu = menu.item(
         PopupMenuItem::new("About Cadence")
             .icon(IconName::Info)
