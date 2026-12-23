@@ -82,6 +82,7 @@ impl CadenceView {
             event_selection: super::EventSelection::default(),
             settings,
             state,
+            task_ui: super::super::tasks::TaskUi::default(),
             workspace: super::super::workspace::WorkspaceMode::Week,
             month_focus: super::super::month::MonthFocus::default(),
             gantt_scale: super::super::gantt::GanttScale::default(),
@@ -113,14 +114,7 @@ impl CadenceView {
 
         this.subscribe_calendar_focus(window, cx);
         this.subscribe_category_filter(cx);
-        super::super::appearance::apply(&this.appearance, Some(window), cx);
-        this.subscriptions
-            .push(cx.observe_window_appearance(window, |view, window, cx| {
-                if matches!(view.appearance.mode, crate::store::AppearanceMode::System) {
-                    super::super::appearance::apply(&view.appearance, Some(window), cx);
-                    cx.notify();
-                }
-            }));
+        this.subscribe_appearance(window, cx);
 
         #[cfg(not(test))]
         start_storage_load(&mut this, storage_for_load, window, cx);
@@ -136,6 +130,17 @@ impl CadenceView {
         start_clock(&mut this, cx);
 
         this
+    }
+
+    fn subscribe_appearance(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        super::super::appearance::apply(&self.appearance, Some(window), cx);
+        self.subscriptions
+            .push(cx.observe_window_appearance(window, |view, window, cx| {
+                if matches!(view.appearance.mode, crate::store::AppearanceMode::System) {
+                    super::super::appearance::apply(&view.appearance, Some(window), cx);
+                    cx.notify();
+                }
+            }));
     }
 
     fn tick_clock(&mut self, cx: &mut Context<'_, Self>) {
@@ -367,6 +372,7 @@ impl CadenceView {
                     self.settings.week_starts_on(),
                     CalendarViewMode::Week,
                 );
+                self.task_ui = super::super::tasks::TaskUi::default();
                 self.workspace = super::super::workspace::WorkspaceMode::Week;
                 self.set_week_window_start(today);
                 let filter = snapshot

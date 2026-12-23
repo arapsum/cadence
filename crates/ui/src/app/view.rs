@@ -176,6 +176,15 @@ fn render_day_plan_sheet(
                                 ),
                         )
                         .child(
+                            Button::new("day-tasks")
+                                .ghost()
+                                .small()
+                                .label("Tasks")
+                                .on_click(
+                                    cx.listener(|view, _, window, cx| view.open_tasks(window, cx)),
+                                ),
+                        )
+                        .child(
                             Button::new("close-day-plan-sheet")
                                 .ghost()
                                 .small()
@@ -186,6 +195,7 @@ fn render_day_plan_sheet(
                                 })),
                         ),
                 )
+                .child(super::tasks::render_inbox(view, cx))
                 .child(
                     div()
                         .v_flex()

@@ -18,6 +18,7 @@ use super::{
         PLANE_HEIGHT, TIME_SLOT_MINUTES,
     },
     surface::SurfaceMode,
+    tasks::{InboxDrag, render_drop_preview},
 };
 
 pub(super) fn render_plane(
@@ -49,6 +50,12 @@ pub(super) fn render_plane(
     if let Some(preview) = render_manipulation_preview(view, column_width, mode, cx) {
         children.push(preview);
     }
+    children.extend(render_drop_preview(
+        view,
+        mode.calendar_mode(),
+        column_width,
+        cx,
+    ));
 
     div()
         .id(format!("{}-calendar-plane", mode.key()))
@@ -56,6 +63,15 @@ pub(super) fn render_plane(
         .w(px(plane_width))
         .h(px(PLANE_HEIGHT))
         .bg(cx.theme().background)
+        .on_drag_move(cx.listener(
+            move |view, event: &gpui_kit::DragMoveEvent<InboxDrag>, window, cx| {
+                let payload = event.drag(cx).clone();
+                view.preview_task_drop(&payload, mode.calendar_mode(), column_width, window, cx);
+            },
+        ))
+        .on_drop(cx.listener(move |view, payload: &InboxDrag, window, cx| {
+            view.finish_task_drop(payload, mode.calendar_mode(), column_width, window, cx);
+        }))
         .on_click({
             let view = cx.entity().downgrade();
             move |_, _, app| {

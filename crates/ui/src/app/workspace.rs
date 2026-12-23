@@ -125,7 +125,10 @@ fn render_panel(
                 })
                 .child(render_period(view, enabled, compact, cx)),
         )
-        .child(super::filters::active_bar(view,cx))
+        .child(super::filters::active_bar(view, cx))
+        .when(!view.day_plan_open, |this| {
+            this.child(super::tasks::render_inbox(view, cx))
+        })
         .child(content)
         .into_any_element()
 }

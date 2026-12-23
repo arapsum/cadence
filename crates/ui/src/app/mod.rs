@@ -21,6 +21,7 @@ mod spans;
 pub mod state;
 pub mod style;
 pub mod surface;
+mod tasks;
 pub mod toolbar;
 pub mod view;
 pub mod week;

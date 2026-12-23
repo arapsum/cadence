@@ -50,6 +50,7 @@ pub(super) struct CadenceView {
     pub(super) event_selection: EventSelection,
     pub(super) settings: Settings,
     pub(super) state: CalendarState,
+    pub(super) task_ui: super::tasks::TaskUi,
     pub(super) workspace: super::workspace::WorkspaceMode,
     pub(super) month_focus: super::month::MonthFocus,
     pub(super) gantt_scale: super::gantt::GanttScale,

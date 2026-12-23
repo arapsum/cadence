@@ -144,6 +144,17 @@ pub(super) fn render_titlebar_actions(
         .flex()
         .items_center()
         .gap_2()
+        .when(width >= 1060.0, |this| {
+            this.child(
+                Button::new("toggle-tasks")
+                    .debug_selector(|| "toggle-tasks".into())
+                    .ghost()
+                    .small()
+                    .label("Tasks")
+                    .disabled(!interactive)
+                    .on_click(cx.listener(|view, _, window, cx| view.open_tasks(window, cx))),
+            )
+        })
         .when(show_today, |this| this.child(today_button))
         .child(new_event_button)
         .child(render_overflow_menu(view, show_filter, show_today, cx));
@@ -331,6 +342,7 @@ fn add_secondary_items(
     cx: &mut gpui_kit::Context<'_, PopupMenu>,
 ) -> PopupMenu {
     let filters_owner = owner.clone();
+    let tasks_owner = owner.clone();
     let span_owner = owner.clone();
     let agenda_owner = owner.clone();
     let export_owner = owner.clone();
@@ -347,6 +359,15 @@ fn add_secondary_items(
                 .on_click(move |_, window, app| {
                     filters_owner
                         .update(app, |view, cx| view.open_filters(window, cx))
+                        .ok();
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Task inbox")
+                .disabled(!interactive)
+                .on_click(move |_, window, app| {
+                    tasks_owner
+                        .update(app, |view, cx| view.open_tasks(window, cx))
                         .ok();
                 }),
         )
