@@ -1,4 +1,5 @@
 pub mod actions;
+mod agenda;
 pub mod appearance;
 mod bulk_delete;
 pub mod categories;

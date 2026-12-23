@@ -183,3 +183,40 @@ fn navigation_uses_active_period_and_keeps_the_category_filter(cx: &mut TestAppC
         assert_eq!(view.state.category_filter(), CategoryFilter::Only(category));
     });
 }
+
+#[gpui_kit::test]
+fn jump_dialog_and_agenda_search_open_real_occurrences(cx: &mut TestAppContext) {
+    let (calendar, mut cx) = fixture(cx, 1180., 760.);
+    click(&mut cx, "view-month");
+    click(&mut cx, "go-to-date");
+    assert!(cx.update(gpui_kit::component::WindowExt::has_active_dialog));
+    click(&mut cx, "date-go");
+    assert!(!cx.update(gpui_kit::component::WindowExt::has_active_dialog));
+    // Wait for the dialog exit transition to return keyboard focus to the calendar.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    draw(&mut cx);
+    cx.simulate_keystrokes("ctrl-f");
+    draw(&mut cx);
+    assert!(cx.debug_bounds("agenda-totals").is_some());
+    cx.simulate_input("impossible-to-find");
+    draw(&mut cx);
+    assert!(cx.debug_bounds("agenda-empty").is_some());
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("SYSTEM 2026-12-21");
+    draw(&mut cx);
+    assert!(cx.debug_bounds("agenda-event").is_some());
+    cx.simulate_keystrokes("enter");
+    draw(&mut cx);
+    assert!(cx.debug_bounds("event-inspector-details").is_some());
+    calendar.read_with(&cx, |view, _| {
+        assert_eq!(view.state.selected_date(), date(2026, 12, 21));
+        let event = view
+            .repository
+            .occurrence(view.state.selected_event().unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(event.title(), "System Design");
+    });
+}
