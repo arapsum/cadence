@@ -35,7 +35,7 @@ green line and dot track the local wall-clock time and refresh every 30 seconds.
 
 ## M3 week workspace and day-plan sheet
 
-Week is the only calendar workspace at every window size. It keeps seven
+Week is the default calendar workspace at every window size. It keeps seven
 columns at a 132 px minimum and exposes horizontal scrolling through adjacent
 dates when the window is narrower than the full plane. Selecting a weekday
 header opens the matching one-column Day plan in a focused right-side sheet,
@@ -47,10 +47,28 @@ then it maintains an independent scroll offset. The selected date stays
 highlighted after the sheet closes; its close button, Escape, and overlay
 dismissal restore focus to the invoking header.
 
-The calendar root retains `PreviousPeriod`, `NextPeriod`, and `GoToToday` in
-the `CadenceCalendar` key context. Alt+Left/Right always navigate by week and
-Cmd/Ctrl+T returns to today. Day/Week controls and mode-switching shortcuts are
-intentionally absent.
+## Month, Gantt and shared navigation
+
+The calendar root owns the keyboard context for Week, Month and Gantt. The
+active workspace determines the date range, the period label and the size of
+an Alt+Left or Alt+Right step. Ctrl+G opens a date picker that respects the
+configured time zone and first weekday. The app starts in Week on each launch.
+
+Month shows every week intersecting the selected month. Each date cell
+exposes its first events and a count of any remaining events. The date
+number and overflow count both open the existing Day plan. The plus button
+opens the editor on the cell's date. Arrow keys move keyboard focus without
+changing selection until the user activates a date.
+
+Gantt maps local start times and durations to horizontal fractions of a day
+or seven days. Each occurrence has a separate row. Repeated sessions stay
+visually separate and clicking a bar opens its underlying occurrence.
+The one-day scale shows small differences between short events more clearly.
+
+Agenda searches the dates on screen. The offscreen Week scroll buffer
+stays out of search results and totals. Category totals sum each matching
+occurrence once, even when legacy records overlap. Drag, resize and bulk
+selection remain on the Week grid and Day plan.
 
 ## M10 rolling Week viewport and appearance previews
 

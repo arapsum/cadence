@@ -16,6 +16,41 @@ sudo apt install ./cadence_<version>_amd64.deb
 Launch **Cadence** from the application menu or run `cadence`. The supported
 release environment is Ubuntu 26.04 LTS on x86_64 with a Wayland session.
 
+## Choose a view and date
+
+Cadence starts in **Week**. Use the buttons above the calendar to switch to
+**Month** or **Gantt**. All three show the same timetable and keep your
+category filter. Click the date label or press **Ctrl+G**, choose a date and
+select **Go**. The arrows move by the current period. **Today** returns to
+the current date and is available in the overflow menu on narrow windows.
+
+### Month
+
+Each cell shows the earliest events on that day. Click **+** to create an
+event on that date, or click an event to inspect it. Click the date number
+or **+N more** to see the entire Day plan. Use the arrow keys on a date to
+move within the grid. Home and End go to the first and last day of that row.
+Press Enter or Space to open the focused date. The month includes dimmed
+dates from adjacent months to show complete weeks.
+
+### Gantt
+
+Choose **1 day** to compare durations by hour or **7 days** for the rolling
+week. A row represents one scheduled occurrence. Its bar starts at the
+event’s local time and spans its scheduled duration. The vertical red line
+marks the current time when it falls inside the chart. Select a row to
+inspect or edit the event. In the seven-day chart, select a day header to
+open its Day plan. Use Day or Week to drag and resize events.
+
+### Search and totals
+
+Open **Agenda** or press **Ctrl+F**. Search covers the visible period and
+active category filter, including the adjacent dates shown in Month.
+Combine words from an event title, notes, category, date or displayed time.
+For example, `design 2026-12-21` finds matching events on December 21.
+The event count, scheduled duration and time per category update with the
+results. Select a result or press Enter to inspect the first match.
+
 ## Plan your week
 
 - **Week** is the main calendar, so you can compare seven days and spot the
@@ -45,8 +80,7 @@ An event can be moved by dragging its body and resized from its start or end.
 Adjacent events are allowed, but overlapping events are rejected before they are
 saved.
 
-The sidebar shows what is happening now and what comes next. Open **Agenda** to
-scan every event in the selected calendar range.
+The sidebar shows what is happening now and what comes next.
 
 ## Recurring events
 
@@ -85,16 +119,25 @@ Enter/Space to commit. Leaving the option or closing Settings restores the last
 committed appearance. The pages also provide light, dark, or system mode and
 font-size controls.
 
-Undo and redo apply to committed changes in the current session. **Export**
-creates a versioned, human-readable JSON backup. If a database cannot be opened,
-Cadence keeps the original file untouched and offers recovery actions; archive
-the old database only after confirming that you want to start fresh.
+Undo and redo apply to committed changes in the current session.
+Choose **Export backup** in the toolbar menu and select a location for the
+versioned JSON file. To replace the current timetable, choose **Restore
+backup…** and review the backup details before confirming. Cadence saves a
+copy of the current timetable in the data folder before restoring.
+
+If a database cannot be opened, Cadence keeps the original file untouched
+and offers recovery actions. Archive the old database only after confirming
+that you want to start fresh.
 
 ## Keyboard shortcuts
 
 | Action | Shortcut |
 | --- | --- |
-| Open a day plan | Click a weekday header, or Enter/Space when focused |
+| Switch to Week, Month or Gantt | Cmd/Ctrl+1, Cmd/Ctrl+2, Cmd/Ctrl+3 |
+| Choose a date | Cmd/Ctrl+G |
+| Search the displayed dates in Agenda | Cmd/Ctrl+F |
+| Move between dates in Month | Arrow keys, Home or End |
+| Open a Day plan | Click a date or weekday header, or press Enter/Space when focused |
 | Previous or next period | Alt+Left / Alt+Right |
 | Slide the Week window by one day | `h` / `l` |
 | Scroll the Week time grid by one hour | `j` / `k` |

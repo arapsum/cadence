@@ -1,20 +1,26 @@
 # Cadence
 
-Cadence is a local-first desktop timetable for planning a day and understanding
-a week. Built with Rust, [GPUI](https://gpui.rs/), and [GPUI
-Component](https://longbridge.github.io/gpui-component/), it keeps the calendar
-as a quiet, spatially honest time grid rather than a dashboard.
+Cadence is a local-first desktop timetable. Plan a day in detail, scan a month
+of events or compare scheduled durations on a Gantt chart. Cadence uses Rust,
+[GPUI 0.3.0](https://crates.io/crates/gpui/0.3.0) and
+[GPUI Kit 1.1.0](https://github.com/longbridge/gpui-kit/releases/tag/v1.1.0).
 
-> **Project status:** Milestones M0–M11 are implemented. Cadence is release-ready
-> for Ubuntu 26.04 LTS on x86_64 under Wayland; tagging a version creates a
-> draft GitHub release for a final manual smoke test before publication.
+The supported target is Ubuntu 26.04 LTS on x86_64 under Wayland. See the
+[planning benchmark](docs/PLANNING.md) for the sixteen feature proposals, the
+five implemented in this development build and the GPUI library comparison.
 
 ## What it does
 
 - Open the seven-day Week viewport with today in its leftmost column, scroll
   continuously through adjacent dates, and open any focused Day plan from its
   weekday header.
-- Navigate by rolling date range, jump to today, and filter by category.
+- Switch to **Month** to see the whole month, add events on a date or open a
+  busy day from its **+N more** link.
+- Compare scheduled events on a **Gantt** chart with one-day and seven-day
+  scales. Select a row to inspect or edit that occurrence.
+- Jump to a date, return to today and keep the category filter across views.
+- Search **Agenda** by title, notes, category, date or time. See the scheduled
+  time per category for the matching events in the displayed range.
 - Keep one event per time interval across every category, with a fixed time
   gutter, sticky day headers, current-time treatment, and horizontal or
   vertical scrolling where needed.
@@ -36,8 +42,7 @@ as a quiet, spatially honest time grid rather than a dashboard.
 - Store events, categories, settings, and calendar preferences locally with
   transactional writes and numbered schema migrations, including recurring
   series and per-occurrence exceptions.
-- Manage custom categories, use the agenda sheet to scan the current range,
-  and follow a compact Now / Next summary in the sidebar.
+- Manage custom categories and follow a compact Now / Next summary in the sidebar.
 - Category colours adapt to the active light or dark theme, including event
   surfaces, borders, indicators, filters, and summaries.
 - Set per-event reminders and opt into desktop notifications while Cadence is
@@ -50,13 +55,18 @@ as a quiet, spatially honest time grid rather than a dashboard.
   settings pages. Hover or focus an option to preview it globally; click or
   press Enter/Space to commit, and leave Settings to restore the committed
   appearance.
-- Export a human-readable JSON backup or reveal the data folder from the
-  toolbar.
+- Export or restore a JSON backup and reveal the data folder from the toolbar.
 
 ## Screenshots
 
-Cadence keeps the week overview, focused day plans, event editor, and appearance
-preferences close at hand:
+![Month calendar with example events and busy days](docs/screenshots/month-calendar.png)
+
+*Select a date to open a Day plan or use its plus button to add an event.*
+
+![One-day Gantt view with event durations and a current-time line](docs/screenshots/gantt-day.png)
+
+*The one-day scale makes short events easier to compare. The seven-day scale
+shows the surrounding schedule.*
 
 ![Cadence week overview and focused day plan](docs/screenshots/week-overview.png)
 
@@ -77,14 +87,14 @@ option previews the global appearance before it is committed.*
 
 The supported release and development baseline is Ubuntu 26.04 LTS on x86_64,
 running a Wayland session. Cadence currently enables only the Wayland backend;
-X11 support has not been enabled or tested. The repository pins Rust 1.97.1 in
+X11 support has not been enabled or tested. The repository pins Rust 1.100.1 in
 `rust-toolchain.toml` for builds and CI.
 
 Install Rust with [rustup](https://rustup.rs/):
 
 ```sh
-rustup toolchain install 1.97.1 --profile minimal
-rustup component add --toolchain 1.97.1 clippy rustfmt
+rustup toolchain install 1.100.1 --profile minimal
+rustup component add --toolchain 1.100.1 clippy rustfmt
 ```
 
 On Ubuntu or Debian, install the compiler toolchain and native libraries used by
@@ -126,8 +136,8 @@ The release target is Ubuntu 26.04 LTS on Wayland. See the [user guide](docs/USE
 for the day-to-day workflow and [release procedure](docs/RELEASING.md) for
 package verification.
 
-The first build downloads Git dependencies and can take several minutes. Later
-builds reuse Cargo's cache.
+The first build downloads the locked dependencies from crates.io. Later builds
+reuse Cargo’s cache.
 
 ## Workspace structure
 
@@ -148,7 +158,11 @@ continues to launch the desktop application from the repository root.
 
 | Action | Shortcut |
 | --- | --- |
-| Open a day plan | Click a weekday header, or Enter/Space when focused |
+| Switch to Week, Month or Gantt | Cmd/Ctrl+1, Cmd/Ctrl+2, Cmd/Ctrl+3 |
+| Choose a date | Cmd/Ctrl+G |
+| Search the displayed dates in Agenda | Cmd/Ctrl+F |
+| Move between dates in Month | Arrow keys, Home or End |
+| Open a Day plan | Click a date or weekday header, or press Enter/Space when focused |
 | Previous or next period | Alt+Left / Alt+Right |
 | Slide the Week window by one day | `h` / `l` |
 | Scroll the Week time grid by one hour | `j` / `k` |
@@ -161,9 +175,9 @@ continues to launch the desktop application from the repository root.
 | Undo the latest change | Cmd/Ctrl+Z |
 | Redo the latest change | Cmd/Ctrl+Shift+Z or Ctrl+Y |
 
-Previous and next shift the rolling seven-day window by seven dates. Vim
-bindings are active when the Week surface has focus; they move the viewport
-without changing the selected event.
+Previous and next move by the displayed period. Month steps by one month.
+Week steps by seven days. Gantt steps by its selected scale. The h, j, k and l
+bindings move the focused Week viewport without changing the selected event.
 
 ## Local data
 
@@ -176,8 +190,10 @@ $CADENCE_DATA_DIR/cadence.sqlite3
 when `CADENCE_DATA_DIR` is set. Otherwise it uses
 `$XDG_DATA_HOME/cadence/cadence.sqlite3`, falling back to
 `$HOME/.local/share/cadence/cadence.sqlite3`. The first run creates the six
-default categories and no sample events. The Export action produces a
-versioned, pretty-printed JSON backup without changing the database.
+default categories and no sample events. **Export backup** saves a
+versioned JSON file at the chosen location. **Restore backup…** validates the
+file and asks for confirmation. Cadence saves a copy of the existing timetable
+in the data folder before replacing it.
 
 Removing the Debian package does not remove this data directory or a JSON
 backup. Archive or delete either only when you explicitly intend to discard the
@@ -206,7 +222,7 @@ scripts/verify-linux-install.sh target/dist/cadence_<version>_amd64.deb
 
 The strict lint command intentionally uses the installed stable toolchain so
 new clippy diagnostics are caught early; CI separately verifies the pinned
-Rust 1.97.1 toolchain.
+Rust 1.100.1 toolchain.
 
 ## Manual verification
 
@@ -254,15 +270,18 @@ After running the application, verify the following on the supported baseline:
     retained.
 15. Verify the packaged desktop entry, icon, About dialog, and `cadence
     --version` output before publishing a draft release.
+16. Jump to a leap day from Month, open a busy date and inspect the same event
+    in Gantt at both scales. Check Agenda search and category totals with a
+    filter applied, then return to Week.
 
 On GNOME, a StatusNotifier/AppIndicator extension may be needed for the tray
 icon to be shown by the desktop shell. The application remains usable and
 notifications still follow the operating system permission when no tray host
 is available.
-> **Project status:** Cadence v0.1.7 is published; Ubuntu 26.04 LTS x86_64 Wayland audit findings remain open in #15.
 
 ## Project documents
 
+- [Planning benchmark](docs/PLANNING.md) — proposed features and GPUI libraries.
 - [Roadmap](ROADMAP.md) — scope, milestones, and technical direction.
 - [Product contract](PRODUCT.md) — product intent and experience principles.
 - [Design record](DESIGN.md) — surface, geometry, and editor decisions.
