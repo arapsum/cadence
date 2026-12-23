@@ -1,3 +1,4 @@
+mod backup;
 mod calendar;
 mod lifecycle;
 mod manipulation;
@@ -5,6 +6,7 @@ mod persistence;
 mod selection;
 mod viewport;
 
+pub(in crate::app) use backup::BackupOperation;
 pub(in crate::app) use persistence::{HistoryEffect, PersistenceState};
 pub(in crate::app) use selection::EventSelection;
 pub(in crate::app) use viewport::{RollbackViewState, ScrollInitialization, WEEK_VISIBLE_DAYS};
@@ -38,7 +40,8 @@ pub(super) struct CadenceView {
     storage_task: Option<Task<()>>,
     #[cfg_attr(test, allow(dead_code))]
     pending_write_task: Option<Task<()>>,
-    export_task: Option<Task<()>>,
+    backup_task: Option<Task<()>>,
+    pub(super) backup_operation: BackupOperation,
     clock_task: Option<Task<()>>,
     pub(super) manipulation: Option<Manipulation>,
     manipulation_rollback: Option<RollbackViewState>,

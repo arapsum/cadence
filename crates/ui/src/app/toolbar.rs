@@ -77,18 +77,21 @@ pub(super) fn render_titlebar_history(
         .flex()
         .items_center()
         .gap_1()
-        .when(
-            matches!(
-                view.persistence_state,
-                super::state::PersistenceState::Writing
-            ),
-            |this| {
+        .when_some(
+            view.backup_operation.status().or_else(|| {
+                matches!(
+                    view.persistence_state,
+                    super::state::PersistenceState::Writing
+                )
+                .then_some("Saving…")
+            }),
+            |this, status| {
                 this.child(
                     div()
                         .mr_1()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Saving…"),
+                        .child(status),
                 )
             },
         )
@@ -375,6 +378,7 @@ fn add_secondary_items(
 ) -> PopupMenu {
     let agenda_owner = owner.clone();
     let export_owner = owner.clone();
+    let import_owner = owner.clone();
     let appearance_owner = owner.clone();
     let settings_owner = owner.clone();
     let about_owner = owner.clone();
@@ -407,6 +411,16 @@ fn add_secondary_items(
                 .on_click(move |_, window, cx| {
                     export_owner
                         .update(cx, |view, cx| view.export_backup(window, cx))
+                        .ok();
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Restore backup…")
+                .icon(IconName::FolderOpen)
+                .disabled(!interactive)
+                .on_click(move |_, window, cx| {
+                    import_owner
+                        .update(cx, |view, cx| view.import_backup(window, cx))
                         .ok();
                 }),
         )
