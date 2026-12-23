@@ -1,8 +1,11 @@
 //! Local planning tasks and named snapshots of their schedule.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use jiff::civil::{Date, DateTime, Time};
+use jiff::{
+    Timestamp,
+    civil::{Date, DateTime, Time},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{CategoryId, EventId, OccurrenceId};
@@ -15,6 +18,55 @@ pub struct TaskBoard {
     pub items: Vec<PlanningTask>,
     pub dependencies: Vec<TaskDependency>,
     pub baselines: Vec<ScheduleBaseline>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub details: BTreeMap<EventId, TaskDetails>,
+}
+
+/// Task progress and commitments are independent of the scheduled event.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TaskDetails {
+    pub completed_at: Option<Timestamp>,
+    pub priority: TaskPriority,
+    pub deadline: Option<Date>,
+    pub checklist: Vec<TaskStep>,
+}
+
+/// Ordered from the most urgent to the default priority.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
+pub enum TaskPriority {
+    Urgent,
+    High,
+    Medium,
+    #[default]
+    Normal,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct TaskStep {
+    pub id: EventId,
+    pub title: String,
+    pub complete: bool,
+}
+
+impl TaskDetails {
+    #[must_use]
+    pub const fn is_complete(&self) -> bool {
+        self.completed_at.is_some()
+    }
+
+    #[must_use]
+    pub fn is_overdue(&self, today: Date) -> bool {
+        !self.is_complete() && self.deadline.is_some_and(|deadline| deadline < today)
+    }
+
+    #[must_use]
+    pub fn checklist_progress(&self) -> (usize, usize) {
+        (
+            self.checklist.iter().filter(|step| step.complete).count(),
+            self.checklist.len(),
+        )
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -82,6 +134,28 @@ impl TaskBoard {
         self.items.iter().find(|item| item.id == id)
     }
 
+    #[must_use]
+    pub fn task_details(&self, id: EventId) -> Option<&TaskDetails> {
+        self.details.get(&id)
+    }
+
+    /// Updates one task's independent fields, omitting rows with default values.
+    ///
+    /// # Errors
+    /// Returns an error if the task no longer exists or a checklist step is invalid.
+    pub fn set_task_details(&mut self, id: EventId, details: TaskDetails) -> Result<(), String> {
+        if self.task(id).is_none() {
+            return Err("This task is no longer available.".to_owned());
+        }
+        validate_steps(&details.checklist)?;
+        if details == TaskDetails::default() {
+            self.details.remove(&id);
+        } else {
+            self.details.insert(id, details);
+        }
+        Ok(())
+    }
+
     pub fn predecessors(&self, id: EventId) -> impl Iterator<Item = EventId> + '_ {
         self.dependencies
             .iter()
@@ -90,6 +164,7 @@ impl TaskBoard {
 
     pub fn remove(&mut self, id: EventId) {
         self.items.retain(|item| item.id != id);
+        self.details.remove(&id);
         self.dependencies
             .retain(|link| link.predecessor != id && link.successor != id);
     }
@@ -115,6 +190,12 @@ impl TaskBoard {
             {
                 return Err("Duration must be between 1 and 1,439 minutes.".to_owned());
             }
+        }
+        for (id, details) in &self.details {
+            if !incoming.contains_key(id) {
+                return Err("Task details refer to a missing task.".to_owned());
+            }
+            validate_steps(&details.checklist)?;
         }
         self.validate_dependencies(incoming)?;
         self.validate_baselines()
@@ -195,6 +276,19 @@ impl TaskBoard {
     }
 }
 
+fn validate_steps(checklist: &[TaskStep]) -> Result<(), String> {
+    let mut ids = HashSet::with_capacity(checklist.len());
+    for step in checklist {
+        if !ids.insert(step.id) {
+            return Err("A checklist step identifier is duplicated.".to_owned());
+        }
+        if step.title.trim().is_empty() {
+            return Err("Enter a name for each checklist step.".to_owned());
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,5 +341,88 @@ mod tests {
             Some(Time::constant(9, 30, 0, 0))
         );
         assert_eq!(task.end_time(Time::constant(23, 30, 0, 0)), None);
+    }
+
+    #[test]
+    fn legacy_tasks_default_to_open_normal_priority() {
+        let mut previous = serde_json::to_value(TaskBoard {
+            items: vec![task("Existing task")],
+            ..TaskBoard::default()
+        })
+        .unwrap();
+        previous.as_object_mut().unwrap().remove("details");
+        let board: TaskBoard = serde_json::from_value(previous).unwrap();
+        let details = board
+            .task_details(board.items[0].id)
+            .cloned()
+            .unwrap_or_default();
+        assert!(!details.is_complete());
+        assert_eq!(details.priority, TaskPriority::Normal);
+        assert_eq!(details.deadline, None);
+        assert_eq!(details.checklist_progress(), (0, 0));
+        assert!(board.validate().is_ok());
+    }
+
+    #[test]
+    fn completion_deadline_and_steps_round_trip_independently() {
+        let existing = task("Draft");
+        let id = existing.id;
+        let mut board = TaskBoard {
+            items: vec![existing.clone()],
+            ..TaskBoard::default()
+        };
+        let deadline = Date::constant(2026, 12, 20);
+        let today = Date::constant(2026, 12, 23);
+        let mut details = TaskDetails {
+            priority: TaskPriority::High,
+            deadline: Some(deadline),
+            checklist: vec![TaskStep {
+                id: EventId::new(),
+                title: "Outline".into(),
+                complete: true,
+            }],
+            ..TaskDetails::default()
+        };
+        assert!(!details.is_overdue(deadline));
+        assert!(details.is_overdue(today));
+        details.completed_at = Some(Timestamp::UNIX_EPOCH);
+        assert!(!details.is_overdue(today));
+        board.set_task_details(id, details.clone()).unwrap();
+        let restored: TaskBoard =
+            serde_json::from_value(serde_json::to_value(&board).unwrap()).unwrap();
+        assert_eq!(restored.task_details(id), Some(&details));
+        assert_eq!(restored.task(id), Some(&existing));
+        assert_eq!(details.checklist_progress(), (1, 1));
+
+        details.completed_at = None;
+        details.deadline = None;
+        board.set_task_details(id, details.clone()).unwrap();
+        assert!(!details.is_overdue(today));
+        assert_eq!(board.task_details(id).unwrap().checklist_progress(), (1, 1));
+        board.remove(id);
+        assert!(board.task_details(id).is_none());
+        assert!(board.validate().is_ok());
+    }
+
+    #[test]
+    fn invalid_checklists_and_orphaned_details_are_rejected() {
+        let existing = task("Draft");
+        let id = existing.id;
+        let mut board = TaskBoard {
+            items: vec![existing],
+            ..TaskBoard::default()
+        };
+        let step = TaskStep {
+            id: EventId::new(),
+            title: "Outline".into(),
+            complete: false,
+        };
+        let details = TaskDetails {
+            checklist: vec![step.clone(), step],
+            ..TaskDetails::default()
+        };
+        assert!(board.set_task_details(id, details).is_err());
+        board.details.insert(EventId::new(), TaskDetails::default());
+        assert!(board.validate().is_err());
     }
 }
