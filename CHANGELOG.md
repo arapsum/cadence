@@ -19,6 +19,13 @@ All notable Cadence releases are documented here. The format follows
 - Saved filters combining categories with words from titles and notes.
 - iCalendar export and selective import with a conflict preview and Undo.
 - JSON backup export and restore controls with a pre-restore backup.
+- Task completion history, four priorities, independent deadlines and
+  checklists with progress in the inbox.
+- Reusable timed event templates, bulk category changes and copying a
+  selection to a new start date.
+- Weekly working hours for free-time suggestions and free or busy all-day
+  events with iCalendar support.
+- Weekly time reports with daily breakdowns, category budgets and CSV export.
 
 ### Changed
 

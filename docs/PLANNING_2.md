@@ -10,24 +10,27 @@ time off and see where their time is going.
 - [Todoist](https://www.todoist.com/help/todoist/features/introduction-to-deadlines-in-todoist-uMqbSLM6U)
   separates a commitment from the date chosen to work on it.
   [Microsoft To Do](https://support.microsoft.com/en-us/todo/add-steps-importance-notes-tags-and-categories-to-your-tasks)
-  keeps progress on individual steps visible. Cadence currently knows when
-  a task is scheduled but cannot tell whether it is finished.
+  keeps progress on individual steps visible. At the start of this round,
+  Cadence recorded when a task was scheduled but had no completion history.
 - [Fantastical](https://flexibits.com/fantastical-ios/help/adding-events-and-tasks)
   reuses event details. [Apple Calendar](https://support.apple.com/en-euro/guide/calendar/icalwr13-events/mac)
-  can copy a selection. Cadence has single-event duplication and bulk
-  deletion, leaving repeated setup and group corrections to the user.
+  can copy a selection. Cadence could duplicate a single event or delete
+  a group. Repeating a whole schedule required copying each block by hand.
 - [Google Calendar](https://support.google.com/calendar/answer/7638168?hl=en)
   lets working hours vary through the week. [Outlook](https://support.microsoft.com/en-us/outlook/calendar/change-an-appointment-meeting-or-event-in-outlook)
-  separates an event’s visibility from its effect on availability. Cadence
-  currently uses the same daily hours everywhere and blocks every all-day date.
+  separates an event’s visibility from its effect on availability. The
+  original finder used the same hours every day and blocked all-day dates.
 - [Clockify](https://clockify.me/help/reports/weekly-report) breaks a week
-  down by day, tracks estimates and exports data for analysis. Cadence has
-  Agenda totals. The useful next step here is to compare **planned** time
-  with a weekly allowance before committing more time.
+  down by day, tracks estimates and exports data for analysis. Agenda
+  already counted the hours matching a search. A full week’s totals help
+  someone decide whether another meeting fits their time budget.
 
-## Twelve additions in implementation order
+## Twelve implemented additions
 
-| # | Workflow | What the user should be able to do | Reference |
+All twelve are in the development build. The [user guide](USER_GUIDE.md)
+covers the controls, examples and limits.
+
+| # | Workflow | What you can do in Cadence | Reference |
 | --- | --- | --- | --- |
 | 1 | Task completion | Finish and reopen work, review completed items and keep scheduled history. | [Todoist tasks](https://www.todoist.com/help/todoist/features/introduction-to-tasks-080OAXric) |
 | 2 | Priorities | Assign one of four priorities and see urgent work first in the inbox. | [Todoist priorities](https://www.todoist.com/help/todoist/features/set-a-priority-in-todoist-Wy82Jp) |
@@ -44,7 +47,11 @@ time off and see where their time is going.
 
 ## Fit with Cadence
 
-Keep data local. Preserve old timetables and backups with defaults for new
-fields. Treat task completion, deadline and scheduled time as separate facts.
-Keep group changes atomic, and show when a selection would create a conflict.
-Use the same local dates and occurrence exceptions as the calendar for reports.
+Existing local timetables and backups load with defaults for new fields.
+Completion, deadlines and scheduled time are independent. A group change
+either succeeds as a whole or leaves the timetable untouched.
+
+The weekly report counts planned time across all categories, including
+hidden ones. It follows local dates and recurring exceptions. Budgets carry
+over each week and flag excess time without blocking new events. The CSV
+includes the seven daily totals for each category and omits event details.

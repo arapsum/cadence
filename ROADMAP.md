@@ -20,9 +20,13 @@ Google Calendar replacement.
 The development build implements all [sixteen planning features](docs/PLANNING.md).
 They cover Month and Gantt views, date navigation, Agenda search and totals,
 multi-day events, task scheduling, milestones, dependencies, baselines, free
-time, buffers, saved filters and iCalendar exchange. See the [user guide](docs/USER_GUIDE.md)
-for workflows and limits. The original milestones below record the scope
-at each stage.
+time, buffers, saved filters and iCalendar exchange.
+
+The [next twelve features](docs/PLANNING_2.md) are also implemented. They
+cover task progress, deadlines, reusable schedules, working hours, all-day
+availability and weekly reports with budgets and CSV export. See the
+[user guide](docs/USER_GUIDE.md) for workflows and limits. The original
+milestones below record the scope at each stage.
 
 ## Scope
 

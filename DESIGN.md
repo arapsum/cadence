@@ -83,6 +83,22 @@ The free-time finder always includes hidden commitments. Its buffer preview
 changes the suggested times immediately. Saving the buffer also enables
 advisory warnings in the event editor.
 
+## Task progress, availability and weekly reports
+
+Checking a task moves it between Active and Completed in the inbox. The
+calendar keeps the scheduled block and Gantt links. Unscheduled tasks can
+have a deadline before the user decides when to work on them.
+
+The finder checks one working interval per weekday. A weekday can also
+follow calendar hours or be off. All-day events marked Free stay visible
+without blocking suggestions. Working hours never move existing events.
+
+Agenda totals follow the visible range and search. The weekly report starts
+on the preferred first weekday and includes all categories, so hiding one
+cannot change the budget balance. The seven bars break each day down by
+category. Selecting a day narrows the breakdown while the CSV always covers
+the full week. Budgets are advisory and repeat weekly.
+
 ## M10 rolling Week viewport and appearance previews
 
 The Week surface renders a 21-day buffer (the visible seven days plus one week
