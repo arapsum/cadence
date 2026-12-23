@@ -41,6 +41,8 @@ pub enum StorageError {
     IncompatibleSchema { found: u32, supported: u32 },
     /// A persisted value does not satisfy the domain model.
     InvalidEntity(String),
+    /// A JSON backup is malformed, unsupported, or fails domain validation.
+    InvalidBackup(String),
 }
 
 impl fmt::Display for StorageError {
@@ -57,6 +59,7 @@ impl fmt::Display for StorageError {
             Self::InvalidEntity(message) => {
                 write!(f, "stored timetable data is invalid: {message}")
             }
+            Self::InvalidBackup(message) => write!(f, "the backup is invalid: {message}"),
         }
     }
 }
@@ -78,6 +81,9 @@ impl StorageError {
                 )
             }
             Self::InvalidEntity(_) => "The database contains invalid timetable data.".to_owned(),
+            Self::InvalidBackup(_) => {
+                "The selected file is not a supported Cadence backup.".to_owned()
+            }
         }
     }
 }
@@ -243,8 +249,12 @@ impl SqliteRepository {
     pub fn load_snapshot(&self) -> Result<PersistenceSnapshot, StorageError> {
         let settings = self.load_settings()?;
         let preferences = self.load_preferences()?;
-        let categories = self.load_categories()?;
-        let events = self.load_all_events()?;
+        // Snapshots share the in-memory repository's stable ID ordering.
+        // Category menus and date-range queries retain their display order.
+        let mut categories = self.load_categories()?;
+        categories.sort_unstable_by_key(Category::id);
+        let mut events = self.load_all_events()?;
+        events.sort_unstable_by_key(Event::id);
         let recurrence_series = self.load_all_series()?;
         let recurrence_exceptions = self.load_all_exceptions()?;
         Ok(PersistenceSnapshot {

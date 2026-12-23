@@ -1,3 +1,4 @@
+mod backup;
 mod memory;
 mod sqlite;
 mod worker;
@@ -8,9 +9,10 @@ use crate::domain::{
     expand_series,
 };
 
+pub use backup::{BACKUP_FORMAT_VERSION, MAX_BACKUP_BYTES, ValidatedBackup};
 pub use memory::{InMemoryRepository, default_categories, seed_sample_week};
 pub use sqlite::{SqliteRepository, StorageError, data_directory, database_path};
-pub use worker::{StorageClient, StorageSnapshot};
+pub use worker::{RestoreResult, StorageClient, StorageSnapshot};
 
 /// Preferences restored when Cadence starts.
 #[derive(Debug, Clone, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
