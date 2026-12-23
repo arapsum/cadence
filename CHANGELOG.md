@@ -46,6 +46,9 @@ see how much time remains in your weekly budget.
 
 ### Fixed
 
+- On GNOME Wayland, **Show Cadence** and reminder actions can bring a
+  minimized calendar back into view. Opening the window again preserves
+  the current timetable and undo history.
 - Moving a recurring occurrence outside the visible dates no longer leaves
   a duplicate on its original date.
 - SQLite and in-memory backups now keep records in a consistent order.

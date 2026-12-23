@@ -277,7 +277,9 @@ identifies its category, date, and start time; click the notification body or
 **View event** to restore Cadence and open the matching Day plan and event.
 Closing the main window keeps Cadence running in the Linux tray, while
 Minimize continues to minimize to the dock. Use **Show Cadence** to restore the
-window or **Quit Cadence** to exit from the tray menu.
+window or **Quit Cadence** to exit from the tray menu. If you minimize
+while a dialog, sheet or file picker is open, use the desktop’s window
+switcher to return to that window and keep the draft.
 
 ## Exchange events with other calendars
 
