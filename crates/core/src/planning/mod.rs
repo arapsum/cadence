@@ -5,7 +5,7 @@ pub mod filters;
 pub mod ical;
 pub mod tasks;
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,9 @@ impl DateSpan {
 #[serde(default)]
 pub struct PlanningData {
     pub spans: Vec<DateSpan>,
+    /// Date-only events that do not block the free-time finder.
+    pub free_spans: BTreeSet<EventId>,
+    pub working_hours: availability::WorkingHours,
     /// Desired break between scheduled events, in minutes. Zero disables the buffer.
     pub buffer_minutes: u16,
     pub filters: filters::SavedFilters,
@@ -50,6 +53,7 @@ impl PlanningData {
         }
         self.filters.validate(categories)?;
         self.tasks.validate()?;
+        self.working_hours.validate()?;
         if self.tasks.items.iter().any(|task| !known(task.category_id)) {
             return Err("A planning task references an unknown category.".into());
         }
@@ -62,6 +66,13 @@ impl PlanningData {
             if span.start >= span.end || span.title.trim().is_empty() {
                 return Err("All-day events need a title and at least one day.".into());
             }
+        }
+        if self
+            .free_spans
+            .iter()
+            .any(|id| !self.spans.iter().any(|span| span.id == *id))
+        {
+            return Err("A free all-day event no longer exists.".into());
         }
         Ok(())
     }
