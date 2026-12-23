@@ -6,36 +6,60 @@ All notable Cadence releases are documented here. The format follows
 
 ## [Unreleased]
 
+No unreleased changes yet.
+
+## [0.1.11] - 2026-12-23
+
+Cadence now connects your task list to your calendar. Drag a task onto the
+week, compare its dates with your original plan on the Gantt chart, then
+see how much time remains in your weekly budget.
+
 ### Added
 
-- Month calendar with date-specific event creation and Day plan links.
-- Gantt chart with one-day and seven-day scales for scheduled occurrences.
-- Go to date, workspace shortcuts, Agenda search and time totals by category.
-- All-day and multi-day events in the calendar, Gantt and Agenda.
-- Task inbox with drag scheduling on Week and Day, milestones, task links
-  and dependency warnings.
-- Named Gantt baselines with start, finish and duration comparisons.
-- Free-time suggestions, optional buffers and short-break warnings.
-- Saved filters combining categories with words from titles and notes.
-- iCalendar export and selective import with a conflict preview and Undo.
-- JSON backup export and restore controls with a pre-restore backup.
-- Task completion history, four priorities, independent deadlines and
-  checklists with progress in the inbox.
-- Reusable timed event templates, bulk category changes and copying a
-  selection to a new start date.
-- Weekly working hours for free-time suggestions and free or busy all-day
-  events with iCalendar support.
-- Weekly time reports with daily breakdowns, category budgets and CSV export.
+- **Calendar views.** Browse a month, create an event on a date or open
+  its Day plan. Compare durations on a one-day or seven-day Gantt chart.
+  All-day and multi-day events have their own lane.
+- **Task inbox.** Capture work before scheduling it. Set priorities,
+  deadlines and checklist steps. Drag tasks into Week or Day, then complete
+  or reopen them without losing the scheduled blocks.
+- **Project planning.** Add milestones, link dependent tasks and see
+  scheduling warnings. Save a named baseline to compare start times,
+  finishes and durations after a change.
+- **Availability.** Find openings across all categories, set working hours
+  and days off, and allow time between events. Mark all-day events free
+  or busy to control whether they block suggestions.
+- **Faster scheduling.** Reuse event templates, change the category of
+  several events or copy a schedule to a new date. Undo a batch in one step.
+- **Navigation and search.** Jump to a date, switch views with keyboard
+  shortcuts, save filters and search Agenda with time totals by category.
+- **Weekly reports.** Review scheduled time by day and category, set weekly
+  budgets and export the week to CSV. Reports include hidden categories.
+- **Calendar exchange and recovery.** Export iCalendar files or review
+  duplicates and conflicts before importing selected events. Preview a
+  JSON backup before restoring it. Cadence saves a copy of the current
+  timetable before replacement.
 
 ### Changed
 
-- Use Rust 1.100.1, GPUI Kit 1.1.0 and the official GPUI 0.3.0 crate.
+- The desktop app now uses GPUI 0.3.0 from crates.io and GPUI Kit 1.1.0.
+  Building from source uses Rust 1.100.1.
 
 ### Fixed
 
-- Exclude a rescheduled recurring occurrence from its original date when
-  it has moved outside the requested range.
-- Keep SQLite and in-memory backup snapshots in a consistent order.
+- Moving a recurring occurrence outside the visible dates no longer leaves
+  a duplicate on its original date.
+- SQLite and in-memory backups now keep records in a consistent order.
+
+### Upgrade notes
+
+The package supports Ubuntu 26.04 LTS on x86_64 with Wayland. Before
+upgrading, use **Export backup** in the toolbar menu and quit Cadence from
+the tray. The first launch upgrades the local database to schema 6.
+Cadence 0.1.10 cannot open the upgraded database. This release can restore
+format 4 JSON backups from 0.1.10.
+
+See the [user guide](https://github.com/arapsum/cadence/blob/v0.1.11/docs/USER_GUIDE.md)
+for installation instructions, examples and shortcuts.
 
 ## [0.1.10] - 2026-09-01
 
