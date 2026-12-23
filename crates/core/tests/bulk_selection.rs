@@ -82,7 +82,7 @@ fn reclassifies_standalone_and_moved_occurrences_without_revising_the_series() {
         timestamp,
     )
     .unwrap();
-    assert_eq!(repo.series(series_id).unwrap(), Some(series.clone()));
+    assert_eq!(repo.series(series_id).unwrap(), Some(series));
     let mut expected = moved;
     expected.category_id = updated;
     assert_eq!(

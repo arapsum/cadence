@@ -1,6 +1,7 @@
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _, WindowExt as _,
+    ActiveTheme as _, Disableable as _, IconName, Sizable as _, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
+    menu::{DropdownMenu as _, PopupMenuItem},
     notification::Notification,
 };
 use gpui_kit::{AnyElement, Context, Window, div, prelude::*};
@@ -11,9 +12,12 @@ use crate::{
 };
 
 use super::{
+    actions::{ChangeSelectedCategory, CopySelectedSchedule},
     history::{CalendarChange, ChangeKind},
     state::{CadenceView, HistoryEffect},
 };
+
+mod edit;
 
 pub(super) fn render_bulk_selection_actions(
     view: &CadenceView,
@@ -22,6 +26,11 @@ pub(super) fn render_bulk_selection_actions(
     let selected_count = view.bulk_selection_count();
     let all_selected = view.bulk_all_selected();
     let selectable_count = view.bulk_selectable_count();
+    let action_focus = if view.day_plan_open {
+        view.day_plan_focus.clone()
+    } else {
+        view.calendar_focus.clone()
+    };
     div()
         .flex()
         .items_center()
@@ -46,6 +55,26 @@ pub(super) fn render_bulk_selection_actions(
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.select_all_visible_events(cx);
                 })),
+        )
+        .child(
+            Button::new("bulk-edit-selected")
+                .debug_selector(|| "bulk-edit-selected".into())
+                .outline()
+                .small()
+                .label("Edit")
+                .icon(IconName::ChevronDown)
+                .disabled(selected_count == 0 || !view.is_interactive())
+                .dropdown_menu(move |menu, _, _| {
+                    menu.action_context(action_focus.clone())
+                        .item(
+                            PopupMenuItem::new("Change category…")
+                                .action(Box::new(ChangeSelectedCategory)),
+                        )
+                        .item(
+                            PopupMenuItem::new("Copy schedule…")
+                                .action(Box::new(CopySelectedSchedule)),
+                        )
+                }),
         )
         .child(
             Button::new("bulk-delete-selected")
