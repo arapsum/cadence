@@ -357,6 +357,7 @@ fn add_data_items(
     let ical_export = owner.clone();
     let export_owner = owner.clone();
     let import_owner = owner.clone();
+    let reveal_owner = owner.clone();
     menu.separator()
         .item(
             PopupMenuItem::new("Import iCalendar…")
@@ -395,6 +396,16 @@ fn add_data_items(
                     import_owner
                         .update(cx, |view, cx| view.import_backup(window, cx))
                         .ok();
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Reveal data folder")
+                .icon(IconName::FolderOpen)
+                .disabled(!interactive)
+                .on_click(move |_, _, cx| {
+                    if let Some(owner) = reveal_owner.upgrade() {
+                        cx.reveal_path(owner.read(cx).export_directory());
+                    }
                 }),
         )
         .separator()

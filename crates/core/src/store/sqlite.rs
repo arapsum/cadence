@@ -29,6 +29,10 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 6;
 /// Error raised while opening, migrating, validating, or using local storage.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum StorageError {
+    /// Another Cadence session owns this timetable.
+    InUse,
+    /// No usable application data directory was configured.
+    NoDataDirectory,
     /// The data directory or database could not be created.
     Io(String),
     /// `SQLite` rejected an operation.
@@ -48,6 +52,8 @@ pub enum StorageError {
 impl fmt::Display for StorageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InUse => f.write_str("This timetable is already open. Quit the other Cadence session from the tray, then retry."),
+            Self::NoDataDirectory => f.write_str("No data folder is available. Set CADENCE_DATA_DIR to a writable folder and restart Cadence."),
             Self::Io(message) => write!(f, "storage I/O failed: {message}"),
             Self::Sqlite(message) => write!(f, "SQLite failed: {message}"),
             Self::Migration(message) => write!(f, "database migration failed: {message}"),
@@ -71,6 +77,7 @@ impl StorageError {
     #[must_use]
     pub fn user_message(&self) -> String {
         match self {
+            Self::InUse | Self::NoDataDirectory => self.to_string(),
             Self::Io(_) => "Cadence could not access the local data folder.".to_owned(),
             Self::Sqlite(_) => "Cadence could not read the local timetable database.".to_owned(),
             Self::Migration(_) => "Cadence could not upgrade the timetable database.".to_owned(),
@@ -109,15 +116,24 @@ impl From<StorageError> for RepositoryError {
 ///
 /// - No usable data directory environment variable exists.
 pub fn data_directory() -> Result<PathBuf, StorageError> {
-    if let Some(path) = std::env::var_os("CADENCE_DATA_DIR") {
-        return Ok(PathBuf::from(path));
+    resolve_directory(|key| std::env::var_os(key).map(PathBuf::from))
+}
+
+fn resolve_directory(get: impl Fn(&str) -> Option<PathBuf>) -> Result<PathBuf, StorageError> {
+    if let Some(path) = get("CADENCE_DATA_DIR") {
+        return if path.as_os_str().is_empty() {
+            Err(StorageError::NoDataDirectory)
+        } else {
+            Ok(path)
+        };
     }
-    if let Some(path) = std::env::var_os("XDG_DATA_HOME") {
-        return Ok(PathBuf::from(path).join("cadence"));
+    if let Some(path) = get("XDG_DATA_HOME").filter(|path| path.is_absolute()) {
+        return Ok(path.join("cadence"));
     }
-    std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join(".local/share/cadence"))
-        .ok_or_else(|| StorageError::Io("HOME is not set; choose CADENCE_DATA_DIR".to_owned()))
+    get("HOME")
+        .filter(|home| home.is_absolute())
+        .map(|home| home.join(".local/share/cadence"))
+        .ok_or(StorageError::NoDataDirectory)
 }
 
 /// Returns the default Cadence database path.
@@ -1264,5 +1280,33 @@ fn map_repository_error(error: StorageError) -> RepositoryError {
         RepositoryError::CategoryNotFound
     } else {
         RepositoryError::from(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StorageError, resolve_directory};
+    use std::path::PathBuf;
+
+    #[test]
+    fn missing_or_empty_paths_never_create_an_implicit_local_profile() {
+        for value in [None, Some(""), Some("relative")] {
+            let result = resolve_directory(|key| match key {
+                "CADENCE_DATA_DIR" => None,
+                _ => value.map(PathBuf::from),
+            });
+            assert_eq!(result, Err(StorageError::NoDataDirectory));
+        }
+        assert_eq!(
+            resolve_directory(|_| Some(PathBuf::new())),
+            Err(StorageError::NoDataDirectory)
+        );
+        let path = resolve_directory(|key| match key {
+            "HOME" => Some("/users/test".into()),
+            "XDG_DATA_HOME" => Some("relative".into()),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(path, PathBuf::from("/users/test/.local/share/cadence"));
     }
 }

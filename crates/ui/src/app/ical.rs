@@ -78,8 +78,7 @@ impl CadenceView {
                 return;
             }
         };
-        let directory = self.storage_path.parent().unwrap_or_else(|| Path::new("."));
-        let picker = cx.prompt_for_new_path(directory, Some("cadence.ics"));
+        let picker = cx.prompt_for_new_path(self.export_directory(), Some("cadence.ics"));
         let executor = cx.background_executor().clone();
         cx.spawn_in(window, async move |owner, cx| {
             let Ok(choice) = picker.await else {

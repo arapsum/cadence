@@ -17,7 +17,11 @@ use super::{
 
 impl Render for CadenceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let error = self.error.clone();
+        let error = if matches!(self.persistence_state, PersistenceState::Recovery(_)) {
+            None
+        } else {
+            self.error.clone()
+        };
         let root = div()
             .track_focus(&self.calendar_focus)
             .key_context(actions::CALENDAR_CONTEXT)
@@ -294,43 +298,47 @@ fn render_content(
                                 .text_color(cx.theme().muted_foreground)
                                 .child(error.user_message()),
                         )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(format!("Database: {}", view.storage_path.display())),
-                        )
+                        .when_some(view.storage.as_ref(), |panel, storage| {
+                            panel.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(format!("Database: {}", storage.path().display())),
+                            )
+                        })
                         .child(
                             div()
                                 .flex()
                                 .gap_2()
                                 .child(
                                     Button::new("storage-retry")
+                                        .debug_selector(|| "storage-retry".to_owned())
                                         .outline()
                                         .label("Retry")
                                         .on_click(retry),
                                 )
-                                .child(
-                                    Button::new("storage-reveal")
-                                        .outline()
-                                        .label("Reveal data folder")
-                                        .on_click({
-                                            let path = view.storage_path.clone();
-                                            move |_, _, cx| {
-                                                cx.reveal_path(
-                                                    path.parent().unwrap_or_else(|| {
-                                                        std::path::Path::new(".")
-                                                    }),
-                                                );
-                                            }
-                                        }),
-                                )
-                                .child(
-                                    Button::new("storage-fresh")
-                                        .danger()
-                                        .label("Archive and start fresh")
-                                        .on_click(archive),
-                                ),
+                                .when_some(view.storage.as_ref(), |actions, storage| {
+                                    let path = storage.path().to_owned();
+                                    actions.child(
+                                        Button::new("storage-reveal")
+                                            .outline()
+                                            .label("Reveal data folder")
+                                            .on_click(move |_, _, cx| {
+                                                if let Some(directory) = path.parent() {
+                                                    cx.reveal_path(directory);
+                                                }
+                                            }),
+                                    )
+                                })
+                                .when(view.persistence_state.can_archive(), |actions| {
+                                    actions.child(
+                                        Button::new("storage-fresh")
+                                            .debug_selector(|| "storage-fresh".to_owned())
+                                            .danger()
+                                            .label("Archive and start fresh")
+                                            .on_click(archive),
+                                    )
+                                }),
                         ),
                 )
                 .into_any_element()

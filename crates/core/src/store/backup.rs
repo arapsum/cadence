@@ -1,6 +1,10 @@
 //! Versioned JSON backups, validated before any timetable is replaced.
 
-use std::{fs::File, io::Read, path::Path};
+use std::{
+    fs::File,
+    io::{self, Read, Write},
+    path::Path,
+};
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -17,15 +21,16 @@ use super::{
 
 /// The JSON backup format currently written and restored by Cadence.
 pub const BACKUP_FORMAT_VERSION: u32 = 4;
-/// Largest backup accepted for preview or restore (64 MiB).
+/// Largest backup accepted for export, preview or restore (64 MiB).
 pub const MAX_BACKUP_BYTES: usize = 64 * 1024 * 1024;
+const TOO_LARGE: &str = "the file exceeds the 64 MiB backup limit";
 
 #[derive(Deserialize, Serialize)]
-struct BackupFile {
+struct BackupFile<T, V> {
     format_version: u32,
-    application_version: String,
+    application_version: V,
     exported_at: Timestamp,
-    data: PersistenceSnapshot,
+    data: T,
 }
 
 /// A complete backup whose entities and references have passed validation.
@@ -50,9 +55,7 @@ impl ValidatedBackup {
         struct Header {
             format_version: u32,
         }
-        if contents.len() > MAX_BACKUP_BYTES {
-            return Err(invalid_backup("the file exceeds the 64 MiB backup limit"));
-        }
+        check_backup_size(contents.len())?;
         let header: Header = serde_json::from_str(contents).map_err(invalid_backup)?;
         if header.format_version != BACKUP_FORMAT_VERSION {
             return Err(invalid_backup(format!(
@@ -60,7 +63,8 @@ impl ValidatedBackup {
                 header.format_version
             )));
         }
-        let file: BackupFile = serde_json::from_str(contents).map_err(invalid_backup)?;
+        let file: BackupFile<PersistenceSnapshot, String> =
+            serde_json::from_str(contents).map_err(invalid_backup)?;
         if file.application_version.trim().is_empty() {
             return Err(invalid_backup("the application version is missing"));
         }
@@ -96,18 +100,56 @@ pub(super) fn read_backup(path: &Path) -> Result<ValidatedBackup, StorageError> 
     file.take((MAX_BACKUP_BYTES + 1) as u64)
         .read_to_end(&mut contents)
         .map_err(|error| StorageError::Io(error.to_string()))?;
+    check_backup_size(contents.len())?;
     let contents = std::str::from_utf8(&contents).map_err(invalid_backup)?;
     ValidatedBackup::from_json(contents)
 }
 
-pub(super) fn serialize_backup(data: PersistenceSnapshot) -> Result<String, StorageError> {
-    serde_json::to_string_pretty(&BackupFile {
-        format_version: BACKUP_FORMAT_VERSION,
-        application_version: env!("CARGO_PKG_VERSION").to_owned(),
-        exported_at: Timestamp::now(),
-        data,
-    })
-    .map_err(|error| StorageError::Io(error.to_string()))
+pub(super) fn check_backup_size(bytes: usize) -> Result<(), StorageError> {
+    if bytes > MAX_BACKUP_BYTES {
+        return Err(invalid_backup(TOO_LARGE));
+    }
+    Ok(())
+}
+
+// Stop the encoder at the limit, including any JSON escaping and pretty-print whitespace.
+struct BackupBuffer {
+    bytes: Vec<u8>,
+    remaining: usize,
+}
+
+impl Write for BackupBuffer {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > self.remaining {
+            return Err(io::Error::new(io::ErrorKind::FileTooLarge, TOO_LARGE));
+        }
+        self.bytes.extend_from_slice(bytes);
+        self.remaining -= bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+pub(super) fn serialize_backup(data: &PersistenceSnapshot) -> Result<String, StorageError> {
+    validate_preferences(data)?;
+    let mut output = BackupBuffer {
+        bytes: Vec::new(),
+        remaining: MAX_BACKUP_BYTES,
+    };
+    serde_json::to_writer_pretty(
+        &mut output,
+        &BackupFile {
+            format_version: BACKUP_FORMAT_VERSION,
+            application_version: env!("CARGO_PKG_VERSION"),
+            exported_at: Timestamp::now(),
+            data,
+        },
+    )
+    .map_err(invalid_backup)?;
+    String::from_utf8(output.bytes).map_err(invalid_backup)
 }
 
 fn invalid_backup(error: impl std::fmt::Display) -> StorageError {
@@ -180,6 +222,14 @@ fn validate_snapshot(mut data: PersistenceSnapshot) -> Result<PersistenceSnapsho
             .map_err(invalid_backup)?;
         }
     }
+    validate_preferences(&data)?;
+    // This checks duplicate identifiers/names and every foreign key without expanding routines.
+    InMemoryRepository::from_snapshot(&data)
+        .and_then(|repository| repository.snapshot())
+        .map_err(invalid_backup)
+}
+
+fn validate_preferences(data: &PersistenceSnapshot) -> Result<(), StorageError> {
     let appearance = &data.preferences.appearance;
     if !AppearancePreferences::FONT_SIZES.contains(&appearance.font_size)
         || appearance.font_family.trim().is_empty()
@@ -195,10 +245,7 @@ fn validate_snapshot(mut data: PersistenceSnapshot) -> Result<PersistenceSnapsho
             "the category filter references a missing category",
         ));
     }
-    // This checks duplicate identifiers/names and every foreign key without expanding routines.
-    InMemoryRepository::from_snapshot(&data)
-        .and_then(|repository| repository.snapshot())
-        .map_err(invalid_backup)
+    Ok(())
 }
 
 fn validate_reminder(draft: &EventDraft) -> Result<(), StorageError> {
@@ -206,4 +253,27 @@ fn validate_reminder(draft: &EventDraft) -> Result<(), StorageError> {
         ReminderOffset::new(reminder.minutes()).map_err(invalid_backup)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BackupBuffer, MAX_BACKUP_BYTES, TOO_LARGE, check_backup_size};
+
+    #[test]
+    fn backup_limit_counts_encoded_bytes_and_allows_an_exact_fit() {
+        check_backup_size(MAX_BACKUP_BYTES).unwrap();
+        assert!(check_backup_size(MAX_BACKUP_BYTES + 1).is_err());
+
+        // Two UTF-8 bytes, a two-byte escaped newline and the two surrounding quotes.
+        let mut output = BackupBuffer {
+            bytes: Vec::new(),
+            remaining: 6,
+        };
+        serde_json::to_writer_pretty(&mut output, "é\n").unwrap();
+        assert_eq!(output.bytes, "\"é\\n\"".as_bytes());
+        output.bytes.clear();
+        output.remaining = 5;
+        let error = serde_json::to_writer_pretty(&mut output, "é\n").unwrap_err();
+        assert!(error.to_string().contains(TOO_LARGE));
+    }
 }

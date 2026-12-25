@@ -8,6 +8,32 @@ All notable Cadence releases are documented here. The format follows
 
 No unreleased changes yet.
 
+## [0.1.12] - 2026-12-25
+
+### Added
+
+- Cadence keeps the first successful automatic backup on each day you save
+  changes (UTC). Use **… → Reveal data folder** to find the seven most
+  recent daily copies in `cadence.sqlite3.backups`. If a copy fails, your
+  changes stay saved and Cadence retries on the next save.
+
+### Fixed
+
+- A second Cadence session cannot write to or archive an open timetable.
+  Quit the original session from the tray and choose **Retry**.
+- If Cadence cannot locate your data folder, it explains how to set one
+  instead of creating a separate timetable in the working directory.
+- JSON exports require a new filename and respect the same 64 MiB limit as
+  restore. A restore stops if Cadence cannot save a usable safety copy.
+- Undo and redo keep unrelated changes to appearance, notifications,
+  reduced motion and the selected category.
+
+### Upgrade notes
+
+Quit the previous version from the tray before upgrading. Cadence still uses
+database schema 6 and JSON backup format 4. Automatic copies are stored
+locally; keep a separate backup on another device.
+
 ## [0.1.11] - 2026-12-23
 
 Cadence now connects your task list to your calendar. Drag a task onto the

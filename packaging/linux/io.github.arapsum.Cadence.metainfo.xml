@@ -16,6 +16,12 @@
     <category>Calendar</category>
   </categories>
   <releases>
+    <release version="0.1.12" date="2026-12-25">
+      <description>
+        <p>Keep seven daily backups, protect open timetables from other sessions and avoid replacing existing files on export.</p>
+        <p>Undo and redo now preserve unrelated settings and category choices.</p>
+      </description>
+    </release>
     <release version="0.1.11" date="2026-12-23">
       <description>
         <p>Plan across dates with Month and Gantt views. Schedule tasks, track deadlines and compare your week with category budgets.</p>

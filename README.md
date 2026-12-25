@@ -9,7 +9,7 @@ The supported target is Ubuntu 26.04 LTS on x86_64 under Wayland. The
 [first benchmark](docs/PLANNING.md) covers sixteen planning features and
 compares GPUI libraries. The [second benchmark](docs/PLANNING_2.md) covers
 twelve additions for task tracking, scheduling and weekly reports. The
-[user guide](docs/USER_GUIDE.md) explains how to use Cadence 0.1.11.
+[user guide](docs/USER_GUIDE.md) explains how to use Cadence 0.1.12.
 
 ## What it does
 
@@ -73,8 +73,8 @@ twelve additions for task tracking, scheduling and weekly reports. The
   appearance.
 - Import selected iCalendar events after reviewing duplicates, overlaps
   and unsupported entries. Export the calendar to a new `.ics` file.
-- Export or restore a JSON backup of the full plan and reveal the data folder
-  from the toolbar.
+- Keep seven daily recovery copies automatically, export or restore a JSON
+  backup of the full plan and reveal the data folder from the toolbar.
 
 ## Screenshots
 
@@ -159,12 +159,12 @@ and GPUI revision without opening a window.
 ## Install a release
 
 Download the Ubuntu x86_64 package and `SHA256SUMS` from
-[Cadence 0.1.11](https://github.com/arapsum/cadence/releases/tag/v0.1.11).
+[Cadence 0.1.12](https://github.com/arapsum/cadence/releases/tag/v0.1.12).
 If upgrading, export a backup and quit Cadence from the tray first.
 Run the following command in the download folder.
 
 ```sh
-sha256sum -c SHA256SUMS && sudo apt install ./cadence_0.1.11_amd64.deb
+sha256sum -c SHA256SUMS && sudo apt install ./cadence_0.1.12_amd64.deb
 ```
 
 The release target is Ubuntu 26.04 LTS on Wayland. See the [user guide](docs/USER_GUIDE.md)
@@ -226,10 +226,17 @@ $CADENCE_DATA_DIR/cadence.sqlite3
 when `CADENCE_DATA_DIR` is set. Otherwise it uses
 `$XDG_DATA_HOME/cadence/cadence.sqlite3`, falling back to
 `$HOME/.local/share/cadence/cadence.sqlite3`. The first run creates the six
-default categories and no sample events. **Export backup** saves a
-versioned JSON file at the chosen location. **Restore backup…** validates the
-file and asks for confirmation. Cadence saves a copy of the existing timetable
-in the data folder before replacing it.
+default categories and no sample events. Without a usable data directory, Cadence
+asks you to set one instead of opening a database in the working directory.
+Only one Cadence session can use a timetable at a time, including while
+running in the tray.
+
+The first save each UTC day creates a JSON recovery copy in
+`cadence.sqlite3.backups` beside the database. Cadence retains the seven
+most recent daily copies. **… → Reveal data folder** locates them.
+**Export backup** requires an unused filename. **Restore backup…** validates
+the file and asks for confirmation. Cadence saves a separate copy of the
+existing timetable before replacing it. JSON backups are limited to 64 MiB.
 
 Removing the Debian package does not remove this data directory or a JSON
 backup. Archive or delete either only when you explicitly intend to discard the

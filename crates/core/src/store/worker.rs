@@ -1,12 +1,16 @@
 //! Serialized background access to the `SQLite` repository.
 
+mod exports;
+
 use std::{
-    fs,
-    io::Write,
+    fs::{self, File, TryLockError},
     path::{Path, PathBuf},
     thread,
-    time::{SystemTime, UNIX_EPOCH},
 };
+
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
+
+use self::exports::{automatic_backup, write_backup_atomically};
 
 use super::backup::{read_backup, serialize_backup};
 use super::{PersistenceSnapshot, SqliteRepository, StorageError, ValidatedBackup};
@@ -24,13 +28,20 @@ pub struct RestoreResult {
     pub previous_backup_path: PathBuf,
 }
 
+/// A successful database commit, independent of the optional recovery copy.
+#[derive(Debug, Default)]
+pub struct SaveResult {
+    /// A failed automatic backup does not undo a committed save.
+    pub backup_error: Option<StorageError>,
+}
+
 enum Command {
     Load {
         reply: Sender<Result<StorageSnapshot, StorageError>>,
     },
     Replace {
         snapshot: Box<StorageSnapshot>,
-        reply: Sender<Result<(), StorageError>>,
+        reply: Sender<Result<SaveResult, StorageError>>,
     },
     Export {
         reply: Sender<Result<String, StorageError>>,
@@ -109,9 +120,9 @@ impl StorageClient {
         receiver
     }
 
-    /// Commits a complete snapshot atomically.
+    /// Commits a complete snapshot atomically and reports any separate backup failure.
     #[must_use]
-    pub fn replace(&self, snapshot: StorageSnapshot) -> Receiver<Result<(), StorageError>> {
+    pub fn replace(&self, snapshot: StorageSnapshot) -> Receiver<Result<SaveResult, StorageError>> {
         let (reply, receiver) = async_channel::bounded(1);
         self.send(Command::Replace {
             snapshot: Box::new(snapshot),
@@ -128,9 +139,9 @@ impl StorageClient {
         receiver
     }
 
-    /// Serializes one consistent snapshot and atomically writes a JSON backup.
+    /// Serializes one consistent snapshot and atomically creates a new JSON backup.
     ///
-    /// The complete export, including file creation, syncing, and replacement, runs on the
+    /// The complete export, including file creation, syncing, and publication, runs on the
     /// storage worker so the application executor remains responsive while a backup is written.
     #[must_use]
     pub fn export_to_path(&self, path: impl Into<PathBuf>) -> Receiver<Result<(), StorageError>> {
@@ -186,46 +197,136 @@ impl StorageClient {
     }
 }
 
+struct Worker<'a> {
+    path: &'a Path,
+    repository: Option<SqliteRepository>,
+    // Keep ownership across failed opens and archival, not just while SQLite is open.
+    lock: Option<File>,
+    backed_up: Option<Date>,
+}
+
+impl Worker<'_> {
+    fn acquire(&mut self) -> Result<(), StorageError> {
+        if self.lock.is_some() {
+            return Ok(());
+        }
+        let io = |error: std::io::Error| StorageError::Io(error.to_string());
+        if let Some(parent) = self.path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fs::create_dir_all(parent).map_err(io)?;
+        }
+        let mut lock_path = match fs::canonicalize(self.path) {
+            Ok(path) => path.into_os_string(),
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound && !self.path.is_symlink() =>
+            {
+                self.path.as_os_str().to_owned()
+            }
+            Err(error) => return Err(io(error)),
+        };
+        lock_path.push(".lock");
+        // Never unlink the lock file: simultaneous opens must lock the same inode.
+        let lock = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(lock_path)
+            .map_err(io)?;
+        lock.try_lock().map_err(|error| match error {
+            TryLockError::WouldBlock => StorageError::InUse,
+            TryLockError::Error(error) => io(error),
+        })?;
+        self.lock = Some(lock);
+        Ok(())
+    }
+
+    fn repository(&mut self) -> Result<&mut SqliteRepository, StorageError> {
+        if self.repository.is_none() {
+            self.acquire()?;
+            self.repository = Some(SqliteRepository::open(self.path)?);
+        }
+        Ok(self.repository.as_mut().expect("repository opened above"))
+    }
+
+    fn save(&mut self, snapshot: &StorageSnapshot) -> Result<SaveResult, StorageError> {
+        self.repository()?.replace_snapshot(snapshot)?;
+        let day = Timestamp::now().to_zoned_datetime(TimeZone::UTC).date();
+        if self.backed_up != Some(day) {
+            if let Err(error) = automatic_backup(self.path, snapshot, day) {
+                return Ok(SaveResult {
+                    backup_error: Some(error),
+                });
+            }
+            self.backed_up = Some(day);
+        }
+        Ok(SaveResult::default())
+    }
+
+    fn archive(&mut self) -> Result<StorageSnapshot, StorageError> {
+        self.acquire()?;
+        self.repository = None;
+        let archive = self
+            .path
+            .with_file_name(format!("cadence-recovery-{}", uuid::Uuid::now_v7()));
+        fs::create_dir(&archive).map_err(|error| StorageError::Io(error.to_string()))?;
+        move_if_exists(self.path, &archive.join("cadence.sqlite3"))?;
+        let mut journal = self.path.as_os_str().to_owned();
+        journal.push("-journal");
+        move_if_exists(
+            Path::new(&journal),
+            &archive.join("cadence.sqlite3-journal"),
+        )?;
+        self.repository()?.load_snapshot()
+    }
+
+    fn export(&mut self) -> Result<String, StorageError> {
+        serialize_backup(&self.repository()?.load_snapshot()?)
+    }
+}
+
 fn run_worker(path: &Path, receiver: &Receiver<Command>) {
-    let mut repository = None::<SqliteRepository>;
+    let mut worker = Worker {
+        path,
+        repository: None,
+        lock: None,
+        backed_up: None,
+    };
     while let Ok(command) = receiver.recv_blocking() {
         match command {
             Command::Load { reply } => {
-                let result = repository_for(path, &mut repository)
+                let result = worker
+                    .repository()
                     .and_then(|repository| repository.load_snapshot());
                 let _ = reply.send_blocking(result);
             }
             Command::Replace { snapshot, reply } => {
-                let result = repository_for(path, &mut repository)
-                    .and_then(|repository| repository.replace_snapshot(&snapshot));
+                let result = worker.save(&snapshot);
                 let _ = reply.send_blocking(result);
             }
             Command::Export { reply } => {
-                let result = repository_for(path, &mut repository)
-                    .and_then(|repository| repository.load_snapshot())
-                    .and_then(serialize_backup);
+                let result = worker.export();
                 let _ = reply.send_blocking(result);
             }
             Command::ExportToPath {
                 path: destination,
                 reply,
             } => {
-                let result = repository_for(path, &mut repository)
-                    .and_then(|repository| repository.load_snapshot())
-                    .and_then(serialize_backup)
-                    .and_then(|contents| write_backup_atomically(&destination, &contents));
+                let result = worker
+                    .export()
+                    .and_then(|contents| write_backup_atomically(path, &destination, &contents));
                 let _ = reply.send_blocking(result);
             }
             Command::PreviewBackup { path, reply } => {
                 let _ = reply.send_blocking(read_backup(&path));
             }
             Command::RestoreBackup { backup, reply } => {
-                let result = repository_for(path, &mut repository)
+                let result = worker
+                    .repository()
                     .and_then(|repository| restore_backup(path, repository, &backup));
                 let _ = reply.send_blocking(result);
             }
             Command::ArchiveAndStartFresh { reply } => {
-                let result = archive_and_start_fresh(path, &mut repository);
+                let result = worker.archive();
                 let _ = reply.send_blocking(result);
             }
         }
@@ -237,84 +338,17 @@ fn restore_backup(
     repository: &mut SqliteRepository,
     backup: &ValidatedBackup,
 ) -> Result<RestoreResult, StorageError> {
-    let previous = serialize_backup(repository.load_snapshot()?)?;
+    let previous = serialize_backup(&repository.load_snapshot()?)?;
     let previous_backup_path = path.with_file_name(format!(
         "cadence-before-restore-{}.json",
         uuid::Uuid::now_v7()
     ));
-    write_backup_atomically(&previous_backup_path, &previous)?;
+    write_backup_atomically(path, &previous_backup_path, &previous)?;
     repository.replace_snapshot(backup.snapshot())?;
     Ok(RestoreResult {
         snapshot: backup.snapshot().clone(),
         previous_backup_path,
     })
-}
-
-fn write_backup_atomically(path: &Path, contents: &str) -> Result<(), StorageError> {
-    let temporary = path.with_file_name(format!(
-        ".{}.tmp-{}",
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("cadence-backup.json"),
-        std::process::id(),
-    ));
-    let result = (|| {
-        let mut file =
-            fs::File::create(&temporary).map_err(|error| StorageError::Io(error.to_string()))?;
-        file.write_all(contents.as_bytes())
-            .map_err(|error| StorageError::Io(error.to_string()))?;
-        file.sync_all()
-            .map_err(|error| StorageError::Io(error.to_string()))?;
-        fs::rename(&temporary, path).map_err(|error| StorageError::Io(error.to_string()))?;
-        #[cfg(unix)]
-        fs::File::open(
-            path.parent()
-                .filter(|parent| !parent.as_os_str().is_empty())
-                .unwrap_or_else(|| Path::new(".")),
-        )
-        .and_then(|directory| directory.sync_all())
-        .map_err(|error| StorageError::Io(error.to_string()))?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    result
-}
-
-fn repository_for<'a>(
-    path: &Path,
-    repository: &'a mut Option<SqliteRepository>,
-) -> Result<&'a mut SqliteRepository, StorageError> {
-    if repository.is_none() {
-        *repository = Some(SqliteRepository::open(path.to_owned())?);
-    }
-    repository
-        .as_mut()
-        .ok_or_else(|| StorageError::Io("storage worker did not open the database".to_owned()))
-}
-
-fn archive_and_start_fresh(
-    path: &Path,
-    repository: &mut Option<SqliteRepository>,
-) -> Result<StorageSnapshot, StorageError> {
-    repository.take();
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| StorageError::Io(error.to_string()))?
-        .as_secs();
-    let archive = parent.join(format!("cadence-recovery-{stamp}"));
-    fs::create_dir_all(&archive).map_err(|error| StorageError::Io(error.to_string()))?;
-    move_if_exists(path, &archive.join("cadence.sqlite3"))?;
-    move_if_exists(
-        &path.with_extension("sqlite3-journal"),
-        &archive.join("cadence.sqlite3-journal"),
-    )?;
-    let opened = SqliteRepository::open(path.to_owned())?;
-    let snapshot = opened.load_snapshot()?;
-    *repository = Some(opened);
-    Ok(snapshot)
 }
 
 fn move_if_exists(source: &Path, destination: &Path) -> Result<(), StorageError> {

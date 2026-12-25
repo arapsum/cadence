@@ -179,9 +179,10 @@ focused recovery panel. It explains the problem in user language, shows the
 exact path, and offers Retry, Reveal data folder, and a confirmed Archive and
 start fresh action. Archiving moves the original database and rollback journal
 to a timestamped recovery folder before a new database is created; Cadence
-never overwrites an unreadable file automatically. JSON export is versioned,
-pretty-printed, and written through a temporary sibling file followed by a
-rename so an interrupted export cannot leave a partial backup.
+never overwrites an unreadable file automatically. An already-open timetable
+offers Retry, not archival. JSON export creates a new file without replacing
+existing data. Daily recovery copies are separate from manual exports and
+pre-restore safety copies.
 
 ## M6 direct manipulation and history
 

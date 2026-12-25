@@ -1,20 +1,20 @@
 # Cadence user guide
 
 Cadence is a local-first timetable. Your events, tasks and settings stay on
-the machine where you create them. This guide covers Cadence 0.1.11.
+the machine where you create them. This guide covers Cadence 0.1.12.
 
 ## Install and launch
 
-If you are upgrading from 0.1.10, choose **Export backup** and quit
-Cadence from the tray first. The new version upgrades the database when
-you launch it. Keep the original backup if you might return to 0.1.10.
+If you are upgrading, choose **Export backup** and quit
+Cadence from the tray first. Upgrading from 0.1.11 keeps the same database
+and backup formats. Keep the original backup if you might return to 0.1.10.
 
-Download `cadence_0.1.11_amd64.deb` and `SHA256SUMS` from
-[Cadence 0.1.11](https://github.com/arapsum/cadence/releases/tag/v0.1.11).
+Download `cadence_0.1.12_amd64.deb` and `SHA256SUMS` from
+[Cadence 0.1.12](https://github.com/arapsum/cadence/releases/tag/v0.1.12).
 Open a terminal in the download folder to check the file and install it.
 
 ```sh
-sha256sum -c SHA256SUMS && sudo apt install ./cadence_0.1.11_amd64.deb
+sha256sum -c SHA256SUMS && sudo apt install ./cadence_0.1.12_amd64.deb
 ```
 
 Launch **Cadence** from the application menu or run `cadence`. The supported
@@ -315,11 +315,37 @@ Enter/Space to commit. Leaving the option or closing Settings restores the last
 committed appearance. The pages also provide light, dark, or system mode and
 font-size controls.
 
-Undo and redo apply to committed changes in the current session.
-Choose **Export backup** in the toolbar menu and select a location for the
-versioned JSON file. To replace the current timetable, choose **Restore
-backup…** and review the backup details before confirming. Cadence saves a
-copy of the current timetable in the data folder before restoring.
+Undo and redo apply to committed changes in the current session. Undoing a
+schedule change keeps later changes to appearance, notifications, reduced
+motion and the category filter when that category is still available.
+
+### Automatic and manual backups
+
+The first time you save changes each day (UTC), Cadence creates a JSON copy
+of your saved timetable. Choose **… → Reveal data folder** and open
+`cadence.sqlite3.backups`. Each file is named `cadence-auto-YYYY-MM-DD.json`.
+Cadence keeps the seven most recent daily copies, even across restarts.
+A day without changes does not use a slot. If an automatic backup fails,
+the timetable is still saved. Cadence retries on the next save.
+
+For a copy of your latest changes, choose **… → Export backup** and give the
+JSON file a new name outside the automatic backup folder. Existing files are
+never replaced. Keep a copy on another device in case this disk fails.
+
+To use either kind of backup, choose **… → Restore backup…** and review
+the details before confirming. Cadence first saves the current timetable as
+`cadence-before-restore-…json` in the data folder. These safety copies are
+separate from the seven daily copies. Export and restore both have a 64 MiB
+limit. If the safety copy cannot be saved, the restore stops without
+replacing your timetable.
+
+### Opening problems
+
+If the timetable is already in use, return to the original session using
+**Show Cadence** in the tray. To switch sessions, choose **Quit Cadence** in
+the original one and **Retry** in the new one. Closing a window does not
+release the timetable. If Cadence cannot locate a data folder, set
+`CADENCE_DATA_DIR` to the folder containing your database and restart.
 
 If a database cannot be opened, Cadence keeps the original file untouched
 and offers recovery actions. Archive the old database only after confirming

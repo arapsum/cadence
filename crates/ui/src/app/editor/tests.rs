@@ -1,9 +1,10 @@
-use std::{cell::RefCell, fs, rc::Rc};
+use std::{cell::RefCell, rc::Rc};
 
-use gpui_kit::component::Root;
+use cadence_core::planning::tasks::{PlanningTask, TaskKind};
+use gpui_kit::component::{ActiveTheme as _, Root};
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
-    point, px,
+    VisualTestContext, point, px, size,
 };
 use jiff::{
     Timestamp,
@@ -17,13 +18,13 @@ use super::{
     form::{EventEditor, TimeOption, end_time_options_after},
 };
 use crate::{
-    calendar::CalendarViewMode,
+    calendar::{CalendarViewMode, CategoryFilter},
     domain::{
-        DateRange, Event, EventDraft, EventId, OccurrenceId, RecurrenceException, RecurrenceRule,
-        RecurrenceSeries, RecurrenceSeriesId,
+        ClockFormat, DateRange, Event, EventDraft, EventId, OccurrenceId, RecurrenceException,
+        RecurrenceRule, RecurrenceSeries, RecurrenceSeriesId, Settings,
     },
     editor::{EditorMode, FormDraft},
-    store::{InMemoryRepository, StorageClient, TimetableRepository, default_categories},
+    store::{AppearanceMode, InMemoryRepository, TimetableRepository, default_categories},
 };
 
 #[test]
@@ -830,11 +831,7 @@ fn deleting_one_recurring_occurrence_is_reversible_through_history(cx: &mut Test
         Root::new(view, window, cx)
     });
     let calendar = calendar.borrow().clone().expect("calendar view");
-    let storage_path =
-        std::env::temp_dir().join(format!("cadence-ui-history-{}.sqlite3", Uuid::now_v7()));
     calendar.update_in(cx, |view, _, _| {
-        view.storage = StorageClient::spawn(storage_path.clone());
-        view.storage_path = storage_path.clone();
         view.repository = InMemoryRepository::with_defaults();
         for category in default_categories() {
             view.repository.create_category(category).unwrap();
@@ -916,8 +913,125 @@ fn deleting_one_recurring_occurrence_is_reversible_through_history(cx: &mut Test
             1
         );
     });
+}
 
-    drop(calendar);
-    let _ = fs::remove_file(&storage_path);
-    let _ = fs::remove_file(storage_path.with_extension("sqlite3-journal"));
+fn history_calendar(cx: &mut TestAppContext) -> (Entity<CadenceView>, VisualTestContext) {
+    cx.update(gpui_kit::component::init);
+    let mut calendar = None;
+    let window = cx.open_window(size(px(1024.), px(768.)), |window, cx| {
+        let view = cx.new(|cx| CadenceView::new(window, cx));
+        calendar = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let cx = VisualTestContext::from_window(window.into(), cx);
+    (calendar.unwrap(), cx)
+}
+
+fn assert_history_filter(view: &CadenceView, expected: CategoryFilter, cx: &gpui_kit::App) {
+    let saved = view.repository.preferences().unwrap().category_filter;
+    assert_eq!(
+        saved.map_or(CategoryFilter::All, CategoryFilter::Only),
+        expected
+    );
+    assert_eq!(view.state.category_filter(), expected);
+    assert_eq!(
+        view.category_filter.read(cx).selected_value(),
+        Some(&expected)
+    );
+}
+
+#[gpui_kit::test]
+fn task_history_preserves_later_settings_and_appearance_preview(cx: &mut TestAppContext) {
+    let (calendar, mut cx) = history_calendar(cx);
+    calendar.update_in(&mut cx, |view, window, cx| {
+        let category_id = view.repository.categories().unwrap()[0].id();
+        let task = PlanningTask {
+            id: EventId::new(),
+            category_id,
+            title: "Review draft".to_owned(),
+            kind: TaskKind::Timed {
+                duration_minutes: None,
+            },
+        };
+        assert!(view.commit_plan(window, cx, |repository| {
+            repository.planning_mut().tasks.items.push(task.clone());
+            Ok(())
+        }));
+
+        let settings = Settings::new(
+            view.settings.week_starts_on(),
+            ClockFormat::TwentyFourHour,
+            view.settings.time_zone().clone(),
+            view.settings.snap_interval(),
+            view.settings.day_start(),
+            view.settings.day_end(),
+        )
+        .unwrap();
+        view.repository.replace_settings(settings.clone()).unwrap();
+        view.settings = settings.clone();
+        view.set_notifications(true, cx);
+        view.set_reduce_motion(true, cx);
+        view.set_appearance_mode(AppearanceMode::Dark, cx);
+        view.open_day_plan(view.state.selected_date(), window, cx);
+        let filter = CategoryFilter::Only(category_id);
+        view.state.set_category_filter(filter);
+        view.reconcile_category_state(window, cx);
+        let preferences = view.preferences();
+        let mut preview = view.appearance.clone();
+        preview.font_size = 18;
+        view.preview_appearance(&preview, cx);
+
+        for redo in [false, true] {
+            if redo {
+                view.redo(window, cx);
+            } else {
+                view.undo(window, cx);
+            }
+            let saved = view.repository.snapshot().unwrap();
+            assert_eq!(saved.planning.tasks.items.contains(&task), redo);
+            assert_eq!(saved.settings, settings);
+            assert_eq!(view.settings, settings);
+            assert_eq!(saved.preferences, preferences);
+            assert_eq!(view.preferences(), preferences);
+            assert_history_filter(view, filter, cx);
+            assert!(cx.theme().mode.is_dark());
+            assert_eq!(cx.theme().font_size, px(18.));
+        }
+    });
+}
+
+#[gpui_kit::test]
+fn category_history_restores_only_the_filter_it_cleared(cx: &mut TestAppContext) {
+    let (calendar, mut cx) = history_calendar(cx);
+    calendar.update_in(&mut cx, |view, window, cx| {
+        let categories = view.repository.categories().unwrap();
+        let id = categories[0].id();
+        let original = CategoryFilter::Only(id);
+        let other = CategoryFilter::Only(categories[1].id());
+        view.state.set_category_filter(original);
+        view.reconcile_category_state(window, cx);
+        view.set_category_visibility(id, false, window, cx);
+        view.set_notifications(true, cx);
+
+        view.undo(window, cx);
+        assert_history_filter(view, original, cx);
+        view.redo(window, cx);
+        assert_history_filter(view, CategoryFilter::All, cx);
+
+        view.state.set_category_filter(other);
+        view.reconcile_category_state(window, cx);
+        view.undo(window, cx);
+        assert_history_filter(view, other, cx);
+        view.redo(window, cx);
+        assert_history_filter(view, other, cx);
+        assert!(view.notifications_enabled);
+        assert!(view.repository.preferences().unwrap().notifications_enabled);
+
+        // Undoing a reveal invalidates a filter selected after the reveal.
+        view.set_category_visibility(id, true, window, cx);
+        view.state.set_category_filter(original);
+        view.reconcile_category_state(window, cx);
+        view.undo(window, cx);
+        assert_history_filter(view, CategoryFilter::All, cx);
+    });
 }
