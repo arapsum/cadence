@@ -1,5 +1,4 @@
 use gpui_kit::{Bounds, Pixels, Point, px};
-use jiff::civil::Date;
 
 use crate::{
     calendar::{CalendarViewMode, ResizeEdge, propose_move, propose_resize},
@@ -23,7 +22,6 @@ pub(super) struct DragPayload {
     pub(super) surface: CalendarViewMode,
     pub(super) kind: ManipulationKind,
     pub(super) original_day: u8,
-    pub(super) range_start: Date,
 }
 
 #[derive(Debug, Clone)]
@@ -33,14 +31,8 @@ pub(super) struct Manipulation {
     pub(super) surface: CalendarViewMode,
     pub(super) proposed: EventDraft,
     pub(super) conflict: Option<ScheduleConflict>,
-    pub(super) original_day: u8,
-    pub(super) range_start: Date,
-    pub(super) pointer: Point<Pixels>,
-    pub(super) viewport: Bounds<Pixels>,
-    pub(super) plane_width: f32,
-    pub(super) column_width: f32,
-    pub(super) column_count: usize,
-    pub(super) scroll_offset: Point<Pixels>,
+    original_day: u8,
+    last_update: Option<ManipulationUpdate>,
     grab_offset_minutes: i32,
 }
 
@@ -74,26 +66,14 @@ impl Manipulation {
             proposed: event.draft(),
             conflict: None,
             original_day: payload.original_day,
-            range_start: payload.range_start,
-            pointer: Point::default(),
-            viewport: Bounds::default(),
-            plane_width: 0.0,
-            column_width: 0.0,
-            column_count: 0,
-            scroll_offset: Point::default(),
+            last_update: None,
             grab_offset_minutes,
         }
     }
 
     #[allow(clippy::cast_possible_truncation)]
     pub(super) fn update(&mut self, update: ManipulationUpdate) {
-        self.pointer = update.pointer;
-        self.viewport = update.viewport;
-        self.scroll_offset = update.scroll_offset;
-        self.plane_width = update.plane_width;
-        self.column_width = update.column_width;
-        self.column_count = update.column_count;
-        self.range_start = update.range.start();
+        self.last_update = Some(update);
 
         let local_x = update.pointer.x.as_f32()
             - update.viewport.origin.x.as_f32()
@@ -136,42 +116,25 @@ impl Manipulation {
     }
 
     pub(super) fn target_day(&self) -> usize {
-        let mut date = self.range_start;
-        for day in 0..self.column_count {
-            if date == self.proposed.date {
-                return day;
-            }
-            date = date.tomorrow().unwrap_or(date);
-        }
-        self.original_day as usize
+        self.last_update
+            .and_then(|update| super::presentation::day_index(update.range, self.proposed.date))
+            .unwrap_or_else(|| usize::from(self.original_day))
     }
 
     pub(super) fn changed(&self) -> bool {
         self.proposed != self.event.draft()
     }
 
-    pub(super) fn edge_velocity(&self) -> Point<Pixels> {
-        let x = edge_velocity(
-            self.pointer.x.as_f32(),
-            self.viewport.origin.x.as_f32(),
-            self.viewport.right().as_f32(),
-        );
-        let y = edge_velocity(
-            self.pointer.y.as_f32(),
-            self.viewport.origin.y.as_f32(),
-            self.viewport.bottom().as_f32(),
-        );
-        let x = if self.column_count > 1 { x } else { 0.0 };
-        px_point(x, y)
-    }
-
-    pub(super) fn scroll_by(&self, delta: Point<Pixels>) -> Point<Pixels> {
-        let max_x = (self.viewport.size.width.as_f32() - self.plane_width).min(0.0);
-        let max_y = (self.viewport.size.height.as_f32() - super::style::PLANE_HEIGHT).min(0.0);
-        px_point(
-            (self.scroll_offset.x.as_f32() + delta.x.as_f32()).clamp(max_x, 0.0),
-            (self.scroll_offset.y.as_f32() + delta.y.as_f32()).clamp(max_y, 0.0),
-        )
+    pub(super) fn auto_scroll(&mut self) -> Option<Point<Pixels>> {
+        // A timer tick can precede the surface's first drag-move event.
+        let mut update = self.last_update?;
+        let offset = update.next_scroll_offset();
+        if offset == update.scroll_offset {
+            return None;
+        }
+        update.scroll_offset = offset;
+        self.update(update);
+        Some(offset)
     }
 
     pub(super) const fn occurrence_id(&self) -> OccurrenceId {
@@ -184,6 +147,32 @@ impl Manipulation {
 
     pub(super) fn set_conflict(&mut self, conflict: Option<ScheduleConflict>) {
         self.conflict = conflict;
+    }
+}
+
+impl ManipulationUpdate {
+    fn next_scroll_offset(&self) -> Point<Pixels> {
+        let x = edge_velocity(
+            self.pointer.x.as_f32(),
+            self.viewport.origin.x.as_f32(),
+            self.viewport.right().as_f32(),
+        );
+        let y = edge_velocity(
+            self.pointer.y.as_f32(),
+            self.viewport.origin.y.as_f32(),
+            self.viewport.bottom().as_f32(),
+        );
+        let x = if self.column_count > 1 { x } else { 0.0 };
+        if x == 0.0 && y == 0.0 {
+            return self.scroll_offset;
+        }
+        let max_x = (self.viewport.size.width.as_f32() - self.plane_width).min(0.0);
+        let max_y = (self.viewport.size.height.as_f32() - super::style::PLANE_HEIGHT).min(0.0);
+        // ScrollHandle stores the translation of the content, not the viewport.
+        px_point(
+            (self.scroll_offset.x.as_f32() - x).clamp(max_x, 0.0),
+            (self.scroll_offset.y.as_f32() - y).clamp(max_y, 0.0),
+        )
     }
 }
 
@@ -201,4 +190,34 @@ fn edge_velocity(position: f32, start: f32, end: f32) -> f32 {
 
 const fn px_point(x: f32, y: f32) -> Point<Pixels> {
     Point::new(px(x), px(y))
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{Bounds, px, size};
+    use jiff::civil::date;
+
+    use super::{DateRange, ManipulationUpdate, px_point};
+
+    #[test]
+    fn dragging_at_an_edge_reveals_content_in_the_pointer_direction() {
+        let mut update = ManipulationUpdate {
+            pointer: px_point(799.0, 599.0),
+            viewport: Bounds::new(px_point(100.0, 100.0), size(px(700.0), px(500.0))),
+            scroll_offset: px_point(-700.0, -600.0),
+            plane_width: 2100.0,
+            column_width: 100.0,
+            column_count: 21,
+            range: DateRange::new(date(2026, 12, 1), date(2026, 12, 22)).unwrap(),
+            snap_minutes: 15,
+        };
+        let later = update.next_scroll_offset();
+        assert!(later.x < update.scroll_offset.x && later.y < update.scroll_offset.y);
+
+        update.pointer = px_point(101.0, 101.0);
+        let earlier = update.next_scroll_offset();
+        assert!(earlier.x > update.scroll_offset.x && earlier.y > update.scroll_offset.y);
+        update.scroll_offset = px_point(0.0, 0.0);
+        assert_eq!(update.next_scroll_offset(), update.scroll_offset);
+    }
 }

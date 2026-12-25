@@ -41,40 +41,15 @@ impl CadenceView {
                     .await;
                 let keep_running = owner
                     .update(cx, |view, cx| {
-                        let Some(manipulation) = &view.manipulation else {
+                        let Some(manipulation) = &mut view.manipulation else {
                             return false;
                         };
-                        let delta = manipulation.edge_velocity();
-                        if delta.x == gpui_kit::px(0.0) && delta.y == gpui_kit::px(0.0) {
-                            return true;
-                        }
-                        let next_offset = manipulation.scroll_by(delta);
-                        let pointer = manipulation.pointer;
-                        let viewport = manipulation.viewport;
-                        let plane_width = manipulation.plane_width;
-                        let column_width = manipulation.column_width;
-                        let column_count = manipulation.column_count;
-                        let surface = manipulation.surface();
-                        view.viewport(surface).handle.set_offset(next_offset);
-                        let range = view
-                            .surface_snapshot(surface)
-                            .map(|snapshot| snapshot.range);
-                        if let Some(range) = range
-                            && let Some(manipulation) = &mut view.manipulation
-                        {
-                            manipulation.update(ManipulationUpdate {
-                                pointer,
-                                viewport,
-                                scroll_offset: next_offset,
-                                plane_width,
-                                column_width,
-                                column_count,
-                                range,
-                                snap_minutes: view.settings.snap_interval().minutes(),
-                            });
+                        if let Some(offset) = manipulation.auto_scroll() {
+                            let surface = manipulation.surface();
+                            view.viewport(surface).handle.set_offset(offset);
                             view.refresh_manipulation_conflict();
+                            cx.notify();
                         }
-                        cx.notify();
                         true
                     })
                     .unwrap_or(false);

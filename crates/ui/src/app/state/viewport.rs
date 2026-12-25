@@ -544,7 +544,7 @@ mod tests {
     use std::{cell::RefCell, rc::Rc};
 
     use gpui_kit::component::Root;
-    use gpui_kit::{AppContext as _, Entity, TestAppContext};
+    use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, point, px, size};
     use jiff::{
         Timestamp,
         civil::{Date, Time},
@@ -556,7 +556,10 @@ mod tests {
         logical_week_start, rolling_week_range, shift_date, week_rebase_delta,
     };
     use crate::{
-        app::presentation::dates_in_range,
+        app::{
+            interaction::{DragPayload, ManipulationKind, ManipulationUpdate},
+            presentation::dates_in_range,
+        },
         calendar::CalendarViewMode,
         domain::{DateRange, Event, EventDraft, EventId, OccurrenceId},
         store::{InMemoryRepository, TimetableRepository, default_categories},
@@ -664,6 +667,68 @@ mod tests {
             OccurrenceId::Standalone(sentinel_id),
             OccurrenceId::Standalone(visible_id),
         )
+    }
+
+    #[gpui_kit::test]
+    fn pausing_after_grabbing_an_event_preserves_the_week_and_drop_time(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let mut captured = None;
+        let window = cx.open_window(size(px(1200.), px(800.)), |window, cx| {
+            let calendar = cx.new(|cx| CadenceView::new(window, cx));
+            captured = Some(calendar.clone());
+            Root::new(calendar, window, cx)
+        });
+        let calendar = captured.unwrap();
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.run_until_parked();
+        cx.update(|window, app| window.draw(app).clear(app));
+        let (week, payload, offset) = calendar.update_in(&mut cx, |view, _, cx| {
+            view.pending_scroll_minutes = Some(8.0 * 60.0);
+            let (week, _, id) = setup_viewport_fixture(view);
+            let payload = DragPayload {
+                occurrence_id: id,
+                surface: CalendarViewMode::Week,
+                kind: ManipulationKind::Move,
+                original_day: u8::try_from(WEEK_BUFFER_DAYS).unwrap(),
+            };
+            let grab = point(px(40.0), px(30.0 * super::PIXELS_PER_MINUTE));
+            view.begin_manipulation(&payload, grab, cx);
+            (week, payload, view.week_viewport.handle.offset())
+        });
+        // Start dragging, then let auto-scroll tick before the next pointer sample.
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(60));
+        cx.run_until_parked();
+        calendar.update_in(&mut cx, |view, window, cx| {
+            let scroll_offset = view.week_viewport.handle.offset();
+            assert_eq!(scroll_offset, offset);
+            let viewport = view.week_viewport.handle.bounds();
+            let column_width = super::week_column_width(view.week_surface_width);
+            let range = view.week_query_range().unwrap();
+            let column_count = dates_in_range(range).len();
+            let update = ManipulationUpdate {
+                pointer: viewport.origin
+                    + point(px(1.5 * column_width), px(90.0 * super::PIXELS_PER_MINUTE)),
+                viewport,
+                scroll_offset,
+                plane_width: column_width * f32::from(u16::try_from(column_count).unwrap()),
+                column_width,
+                column_count,
+                range,
+                snap_minutes: view.settings.snap_interval().minutes(),
+            };
+            view.manipulation.as_mut().unwrap().update(update);
+            view.finish_manipulation(&payload, window, cx);
+            let moved = view
+                .repository
+                .occurrence(payload.occurrence_id)
+                .unwrap()
+                .unwrap();
+            assert_eq!(moved.date(), week.start().tomorrow().unwrap());
+            assert_eq!(moved.start_time(), Time::constant(9, 0, 0, 0));
+            assert_eq!(moved.end_time(), Time::constant(10, 0, 0, 0));
+        });
     }
 
     #[gpui_kit::test]

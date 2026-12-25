@@ -91,29 +91,23 @@ pub(super) fn render(props: &EventCardProps<'_>) -> gpui_kit::AnyElement {
     let drag_view = view.clone();
     let resize_start_view = view.clone();
     let resize_end_view = view.clone();
-    let range_start = state
-        .surface_snapshot(mode.calendar_mode())
-        .map_or(event_date, |snapshot| snapshot.range.start());
     let move_payload = DragPayload {
         surface: mode.calendar_mode(),
         occurrence_id,
         kind: ManipulationKind::Move,
         original_day: position.day_offset(),
-        range_start,
     };
     let resize_start_payload = DragPayload {
         surface: mode.calendar_mode(),
         occurrence_id,
         kind: ManipulationKind::Resize(crate::calendar::ResizeEdge::Start),
         original_day: position.day_offset(),
-        range_start,
     };
     let resize_end_payload = DragPayload {
         surface: mode.calendar_mode(),
         occurrence_id,
         kind: ManipulationKind::Resize(crate::calendar::ResizeEdge::End),
         original_day: position.day_offset(),
-        range_start,
     };
     let avatar_title = event.title().to_owned();
     let avatar_time = event_time.clone();
