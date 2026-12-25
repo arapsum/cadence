@@ -16,8 +16,9 @@
     <category>Calendar</category>
   </categories>
   <releases>
-    <release version="0.1.12" date="2026-12-25">
+    <release version="0.1.13" date="2026-12-25">
       <description>
+        <p>Move and resize events without the calendar jumping when you pause at the start of a drag.</p>
         <p>Keep seven daily backups, protect open timetables from other sessions and avoid replacing existing files on export.</p>
         <p>Undo and redo now preserve unrelated settings and category choices.</p>
       </description>

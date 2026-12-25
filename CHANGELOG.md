@@ -8,7 +8,10 @@ All notable Cadence releases are documented here. The format follows
 
 No unreleased changes yet.
 
-## [0.1.12] - 2026-12-25
+## [0.1.13] - 2026-12-25
+
+This release includes the backup and reliability changes from 0.1.12,
+which was not published.
 
 ### Added
 
@@ -19,6 +22,8 @@ No unreleased changes yet.
 
 ### Fixed
 
+- Pausing as you start to move or resize an event no longer jumps to the
+  beginning of the calendar grid. Dragging near an edge scrolls toward it.
 - A second Cadence session cannot write to or archive an open timetable.
   Quit the original session from the tray and choose **Retry**.
 - If Cadence cannot locate your data folder, it explains how to set one
