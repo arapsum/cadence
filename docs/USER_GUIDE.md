@@ -1,7 +1,7 @@
 # Cadence user guide
 
 Cadence is a local-first timetable. Your events, tasks and settings stay on
-the machine where you create them. This guide covers Cadence 0.1.12.
+the machine where you create them. This guide covers Cadence 0.1.13.
 
 ## Install and launch
 
@@ -9,12 +9,12 @@ If you are upgrading, choose **Export backup** and quit
 Cadence from the tray first. Upgrading from 0.1.11 keeps the same database
 and backup formats. Keep the original backup if you might return to 0.1.10.
 
-Download `cadence_0.1.12_amd64.deb` and `SHA256SUMS` from
-[Cadence 0.1.12](https://github.com/arapsum/cadence/releases/tag/v0.1.12).
+Download `cadence_0.1.13_amd64.deb` and `SHA256SUMS` from
+[Cadence 0.1.13](https://github.com/arapsum/cadence/releases/tag/v0.1.13).
 Open a terminal in the download folder to check the file and install it.
 
 ```sh
-sha256sum -c SHA256SUMS && sudo apt install ./cadence_0.1.12_amd64.deb
+sha256sum -c SHA256SUMS && sudo apt install ./cadence_0.1.13_amd64.deb
 ```
 
 Launch **Cadence** from the application menu or run `cadence`. The supported

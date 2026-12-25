@@ -9,7 +9,7 @@ The supported target is Ubuntu 26.04 LTS on x86_64 under Wayland. The
 [first benchmark](docs/PLANNING.md) covers sixteen planning features and
 compares GPUI libraries. The [second benchmark](docs/PLANNING_2.md) covers
 twelve additions for task tracking, scheduling and weekly reports. The
-[user guide](docs/USER_GUIDE.md) explains how to use Cadence 0.1.12.
+[user guide](docs/USER_GUIDE.md) explains how to use Cadence 0.1.13.
 
 ## What it does
 
@@ -159,12 +159,12 @@ and GPUI revision without opening a window.
 ## Install a release
 
 Download the Ubuntu x86_64 package and `SHA256SUMS` from
-[Cadence 0.1.12](https://github.com/arapsum/cadence/releases/tag/v0.1.12).
+[Cadence 0.1.13](https://github.com/arapsum/cadence/releases/tag/v0.1.13).
 If upgrading, export a backup and quit Cadence from the tray first.
 Run the following command in the download folder.
 
 ```sh
-sha256sum -c SHA256SUMS && sudo apt install ./cadence_0.1.12_amd64.deb
+sha256sum -c SHA256SUMS && sudo apt install ./cadence_0.1.13_amd64.deb
 ```
 
 The release target is Ubuntu 26.04 LTS on Wayland. See the [user guide](docs/USER_GUIDE.md)
