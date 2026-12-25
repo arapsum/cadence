@@ -8,7 +8,7 @@ use cadence_core::{
     },
     store::{
         AppPreferences, CalendarViewModePreference, PersistenceSnapshot, SqliteRepository,
-        StorageClient, StorageError, TimetableRepository,
+        StorageClient, StorageError, TimetableRepository, ValidatedBackup,
     },
 };
 use jiff::{
@@ -359,4 +359,83 @@ fn worker_exports_a_versioned_read_consistent_backup() {
     let written = fs::read_to_string(backup_path).unwrap();
     let written: serde_json::Value = serde_json::from_str(&written).unwrap();
     assert_eq!(written["format_version"], 4);
+}
+
+#[test]
+fn only_one_worker_can_edit_or_archive_the_same_timetable() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("cadence.sqlite3");
+    let owner = StorageClient::spawn(&path);
+    let mut saved = owner.load().recv_blocking().unwrap().unwrap();
+    let second = StorageClient::spawn(&path);
+    assert_eq!(
+        second.load().recv_blocking().unwrap(),
+        Err(StorageError::InUse)
+    );
+    assert_eq!(
+        second.archive_and_start_fresh().recv_blocking().unwrap(),
+        Err(StorageError::InUse)
+    );
+    saved.planning.buffer_minutes = 20;
+    owner
+        .replace(saved.clone())
+        .recv_blocking()
+        .unwrap()
+        .unwrap();
+    let mut stale = saved.clone();
+    stale.planning.buffer_minutes = 0;
+    assert!(matches!(
+        second.replace(stale).recv_blocking().unwrap(),
+        Err(StorageError::InUse)
+    ));
+    assert_eq!(owner.load().recv_blocking().unwrap().unwrap(), saved);
+
+    drop(owner);
+    // Wait for the owner's worker to close its connection and release its lock.
+    let lock = fs::File::open(directory.path().join("cadence.sqlite3.lock")).unwrap();
+    lock.lock().unwrap();
+    drop(lock);
+    assert_eq!(second.load().recv_blocking().unwrap().unwrap(), saved);
+}
+
+#[test]
+fn automatic_backups_retry_after_failure_and_preserve_the_first_successful_copy() {
+    let directory = tempdir().unwrap();
+    let storage = StorageClient::spawn(directory.path().join("cadence.sqlite3"));
+    let backups = directory.path().join("cadence.sqlite3.backups");
+    fs::write(&backups, "not a directory").unwrap();
+    let mut snapshot = storage.load().recv_blocking().unwrap().unwrap();
+    snapshot.planning.buffer_minutes = 10;
+    let save = storage
+        .replace(snapshot.clone())
+        .recv_blocking()
+        .unwrap()
+        .unwrap();
+    assert!(save.backup_error.is_some());
+    assert_eq!(storage.load().recv_blocking().unwrap().unwrap(), snapshot);
+    fs::remove_file(&backups).unwrap();
+
+    snapshot.planning.buffer_minutes = 15;
+    let save = storage
+        .replace(snapshot.clone())
+        .recv_blocking()
+        .unwrap()
+        .unwrap();
+    assert!(save.backup_error.is_none());
+    let copy = fs::read_dir(&backups)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let mut later = snapshot.clone();
+    later.planning.buffer_minutes = 30;
+    storage
+        .replace(later.clone())
+        .recv_blocking()
+        .unwrap()
+        .unwrap();
+    assert_eq!(storage.load().recv_blocking().unwrap().unwrap(), later);
+    let backup = ValidatedBackup::from_json(&fs::read_to_string(copy).unwrap()).unwrap();
+    assert_eq!(backup.snapshot(), &snapshot);
 }

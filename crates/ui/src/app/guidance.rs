@@ -62,6 +62,9 @@ impl CadenceView {
     }
 
     pub(in crate::app) fn set_notifications(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
+        if !self.is_interactive() {
+            return;
+        }
         let Ok(before) = self.repository.snapshot() else {
             return;
         };
@@ -74,6 +77,9 @@ impl CadenceView {
     }
 
     pub(in crate::app) fn set_reduce_motion(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
+        if !self.is_interactive() {
+            return;
+        }
         let Ok(before) = self.repository.snapshot() else {
             return;
         };
@@ -148,6 +154,9 @@ impl CadenceView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if !self.is_interactive() {
+            return;
+        }
         let Ok(before) = self.repository.snapshot() else {
             return;
         };

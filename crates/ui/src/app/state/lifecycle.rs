@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::PathBuf, time::Duration};
+use std::{collections::HashMap, time::Duration};
 
 use gpui_kit::component::{
     IndexPath,
@@ -12,8 +12,8 @@ use crate::{
     domain::Settings,
     domain::{DateRange, format_time},
     store::{
-        AppearancePreferences, InMemoryRepository, StorageClient, StorageError,
-        TimetableRepository, database_path, default_categories,
+        AppearancePreferences, InMemoryRepository, StorageError, TimetableRepository,
+        default_categories,
     },
 };
 
@@ -42,11 +42,6 @@ impl CadenceView {
             let _ = repository.create_category(category);
         }
 
-        let storage_path = database_path().unwrap_or_else(|_| PathBuf::from("cadence.sqlite3"));
-        let storage = StorageClient::spawn(storage_path.clone());
-        #[cfg(not(test))]
-        let storage_for_load = storage.clone();
-
         let categories = repository.categories().unwrap_or_default();
         let filter_options = std::iter::once(FilterOption::all())
             .chain(categories.iter().map(|category| FilterOption {
@@ -67,8 +62,7 @@ impl CadenceView {
         let state = CalendarState::new(today, settings.week_starts_on(), CalendarViewMode::Week);
         let mut this = Self {
             repository,
-            storage,
-            storage_path,
+            storage: None,
             persistence_state: PersistenceState::Opening,
             pending_write: None,
             storage_task: None,
@@ -117,7 +111,7 @@ impl CadenceView {
         this.subscribe_appearance(window, cx);
 
         #[cfg(not(test))]
-        start_storage_load(&mut this, storage_for_load, window, cx);
+        this.retry_storage(window, cx);
 
         #[cfg(test)]
         {
@@ -413,26 +407,6 @@ impl CadenceView {
         }
         cx.notify();
     }
-}
-
-#[cfg(not(test))]
-fn start_storage_load(
-    view: &mut CadenceView,
-    storage: StorageClient,
-    window: &Window,
-    cx: &Context<'_, CadenceView>,
-) {
-    view.storage_task = Some(cx.spawn_in(window, async move |weak_view, cx| {
-        let result = storage
-            .load()
-            .recv()
-            .await
-            .map_err(|_| StorageError::Io("storage worker stopped unexpectedly".to_owned()))
-            .and_then(std::convert::identity);
-        let _ = weak_view.update_in(cx, |view, window, cx| {
-            view.apply_loaded(result, window, cx);
-        });
-    }));
 }
 
 fn start_clock(view: &mut CadenceView, cx: &Context<'_, CadenceView>) {

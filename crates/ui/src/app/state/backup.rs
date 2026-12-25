@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use gpui_kit::component::{
     ActiveTheme as _, StyledExt as _, WindowExt as _, button::ButtonVariant,
@@ -31,17 +31,22 @@ impl BackupOperation {
 }
 
 impl CadenceView {
+    pub(in crate::app) fn export_directory(&self) -> &Path {
+        self.storage
+            .as_ref()
+            .and_then(|storage| storage.path().parent())
+            .unwrap_or_else(|| Path::new("."))
+    }
+
     pub(in crate::app) fn export_backup(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         if !self.is_interactive() || self.backup_operation != BackupOperation::Idle {
             return;
         }
-        let directory = self
-            .storage_path
-            .parent()
-            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-        let receiver = cx.prompt_for_new_path(&directory, Some("cadence-backup.json"));
+        let Some(storage) = self.storage.clone() else {
+            return;
+        };
+        let receiver = cx.prompt_for_new_path(self.export_directory(), Some("cadence-backup.json"));
         self.backup_operation = BackupOperation::Exporting;
-        let storage = self.storage.clone();
         self.backup_task = Some(cx.spawn_in(window, async move |view, cx| {
             let selected = receiver.await.ok().and_then(Result::ok).flatten();
             let result = if let Some(path) = selected {
@@ -74,6 +79,9 @@ impl CadenceView {
         if !self.is_interactive() || self.backup_operation != BackupOperation::Idle {
             return;
         }
+        let Some(storage) = self.storage.clone() else {
+            return;
+        };
         let receiver = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -81,7 +89,6 @@ impl CadenceView {
             prompt: Some("Choose a Cadence JSON backup".into()),
         });
         self.backup_operation = BackupOperation::Reading;
-        let storage = self.storage.clone();
         self.backup_task = Some(cx.spawn_in(window, async move |view, cx| {
             let selected = receiver
                 .await
@@ -165,10 +172,12 @@ impl CadenceView {
         if !self.is_interactive() || self.backup_operation != BackupOperation::Idle {
             return false;
         }
+        let Some(storage) = self.storage.clone() else {
+            return false;
+        };
         self.persistence_state = PersistenceState::Writing;
         self.backup_operation = BackupOperation::Restoring;
         self.error = None;
-        let storage = self.storage.clone();
         self.backup_task = Some(cx.spawn_in(window, async move |view, cx| {
             let result = storage
                 .restore_backup(backup)

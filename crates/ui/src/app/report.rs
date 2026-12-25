@@ -92,8 +92,7 @@ impl ReportPanel {
         let Some(owner) = self.owner.upgrade() else {
             return;
         };
-        let path = &owner.read(cx).storage_path;
-        let directory = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let directory = owner.read(cx).export_directory();
         let filename = format!("cadence-week-{}.csv", self.report.dates[0]);
         let picker = cx.prompt_for_new_path(directory, Some(&filename));
         let executor = cx.background_executor().clone();

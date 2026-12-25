@@ -166,7 +166,75 @@ fn malformed_and_unsupported_backups_never_change_the_database() {
         );
         assert_eq!(client.load().recv_blocking().unwrap().unwrap(), before);
     }
-    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+    for entry in fs::read_dir(directory.path()).unwrap() {
+        let name = entry.unwrap().file_name();
+        assert!(name == "cadence.sqlite3" || name == "cadence.sqlite3.lock" || name == "bad.json");
+    }
+}
+
+#[test]
+fn exports_never_replace_files_or_create_missing_database_sidecars() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    let client = StorageClient::spawn(root.join("cadence.sqlite3"));
+    let before = client.load().recv_blocking().unwrap().unwrap();
+    fs::create_dir(root.join("alias")).unwrap();
+    for suffix in ["", "-journal", "-shm", "-wal", ".lock"] {
+        let path = root.join(format!("alias/../cadence.sqlite3{suffix}"));
+        let original = fs::read(&path).ok();
+        assert!(
+            client
+                .export_to_path(&path)
+                .recv_blocking()
+                .unwrap()
+                .is_err()
+        );
+        assert_eq!(fs::read(path).ok(), original);
+    }
+
+    let existing = root.join("my-backup.json");
+    fs::write(&existing, "keep this").unwrap();
+    assert!(
+        client
+            .export_to_path(&existing)
+            .recv_blocking()
+            .unwrap()
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(existing).unwrap(), "keep this");
+    assert_eq!(client.load().recv_blocking().unwrap().unwrap(), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn exports_reject_symlinked_sidecars_and_database_aliases() {
+    use std::os::unix::fs::symlink;
+
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    let database = root.join("cadence.sqlite3");
+    let client = StorageClient::spawn(&database);
+    let before = client.load().recv_blocking().unwrap().unwrap();
+    symlink(root, root.join("alias")).unwrap();
+    symlink(root.join("cadence.sqlite3-wal"), root.join("link")).unwrap();
+    fs::hard_link(&database, root.join("hard-link")).unwrap();
+    for name in ["alias/cadence.sqlite3-shm", "link", "hard-link"] {
+        assert!(
+            client
+                .export_to_path(root.join(name))
+                .recv_blocking()
+                .unwrap()
+                .is_err()
+        );
+    }
+    assert!(root.join("link").is_symlink());
+    assert!(!root.join("cadence.sqlite3-wal").exists());
+    assert!(!root.join("cadence.sqlite3-shm").exists());
+    assert_eq!(
+        fs::read(root.join("hard-link")).unwrap(),
+        fs::read(database).unwrap()
+    );
+    assert_eq!(client.load().recv_blocking().unwrap().unwrap(), before);
 }
 
 #[test]

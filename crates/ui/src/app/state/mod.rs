@@ -12,7 +12,7 @@ pub(in crate::app) use persistence::{HistoryEffect, PersistenceState};
 pub(in crate::app) use selection::EventSelection;
 pub(in crate::app) use viewport::{RollbackViewState, ScrollInitialization, WEEK_VISIBLE_DAYS};
 
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
 
 use gpui_kit::component::select::SelectState;
 use gpui_kit::{Entity, FocusHandle, Subscription, Task};
@@ -34,12 +34,10 @@ use persistence::PendingWrite;
 #[allow(clippy::struct_excessive_bools)]
 pub(super) struct CadenceView {
     pub(super) repository: InMemoryRepository,
-    pub(super) storage: StorageClient,
-    pub(super) storage_path: PathBuf,
+    pub(super) storage: Option<StorageClient>,
     pub(super) persistence_state: PersistenceState,
     pending_write: Option<PendingWrite>,
     storage_task: Option<Task<()>>,
-    #[cfg_attr(test, allow(dead_code))]
     pending_write_task: Option<Task<()>>,
     backup_task: Option<Task<()>>,
     pub(super) backup_operation: BackupOperation,

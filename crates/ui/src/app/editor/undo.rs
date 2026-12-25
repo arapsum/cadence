@@ -4,8 +4,9 @@ use gpui_kit::component::{WindowExt as _, notification::Notification};
 use jiff::Timestamp;
 
 use crate::{
-    domain::{EventId, OccurrenceId},
-    store::{InMemoryRepository, TimetableRepository},
+    calendar::CategoryFilter,
+    domain::{EventId, OccurrenceId, RepositoryError},
+    store::{InMemoryRepository, PersistenceSnapshot, TimetableRepository},
 };
 
 use super::super::{history::CalendarChange, state::CadenceView};
@@ -18,7 +19,7 @@ impl CadenceView {
         let Some(change) = self.history.peek_undo().cloned() else {
             return;
         };
-        self.apply_history_change(&change, false, window, cx);
+        self.apply_history_change(change, false, window, cx);
     }
 
     pub(in crate::app) fn redo(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -28,26 +29,18 @@ impl CadenceView {
         let Some(change) = self.history.peek_redo().cloned() else {
             return;
         };
-        self.apply_history_change(&change, true, window, cx);
+        self.apply_history_change(change, true, window, cx);
     }
 
     fn apply_history_change(
         &mut self,
-        change: &CalendarChange,
+        change: CalendarChange,
         forward: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let snapshot_preferences = match change {
-            CalendarChange::Snapshot { before, after, .. } => {
-                Some(if forward { after } else { before })
-            }
-            CalendarChange::Create { .. }
-            | CalendarChange::Update { .. }
-            | CalendarChange::Delete { .. } => None,
-        };
         let rollback = self.rollback_view_state();
-        let before = match self.repository.snapshot() {
+        let current = match self.repository.snapshot() {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 self.show_error(error.to_string(), window, cx);
@@ -69,19 +62,17 @@ impl CadenceView {
             }
             CalendarChange::Delete { event } => self.repository.create_event(event.clone()),
             CalendarChange::Snapshot { before, after, .. } => {
-                let snapshot = if forward { after } else { before };
-                InMemoryRepository::from_snapshot(snapshot).map(|repository| {
-                    self.repository = repository;
-                })
+                let (source, target) = if forward {
+                    (before, after)
+                } else {
+                    (after, before)
+                };
+                self.restore_calendar_snapshot(&current, source, target, window, cx)
             }
         };
         if let Err(error) = result {
             self.show_error(error.to_string(), window, cx);
             return;
-        }
-
-        if let Some(snapshot) = snapshot_preferences {
-            self.restore_snapshot_category_state(snapshot, window, cx);
         }
 
         match &change {
@@ -118,17 +109,17 @@ impl CadenceView {
         self.pending_scroll_minutes = None;
         self.reset_scroll_initialization();
         self.refresh_snapshot();
+        let label = change.kind().label();
         let effect = if forward {
-            super::super::state::HistoryEffect::Redo(change.clone())
+            super::super::state::HistoryEffect::Redo(change)
         } else {
-            super::super::state::HistoryEffect::Undo(change.clone())
+            super::super::state::HistoryEffect::Undo(change)
         };
-        self.persist_snapshot(before, rollback, effect, cx);
+        self.persist_snapshot(current, rollback, effect, cx);
         window.push_notification(
             Notification::success(format!(
-                "{} {}",
-                if forward { "Redid" } else { "Undid" },
-                change.kind().label()
+                "{} {label}",
+                if forward { "Redid" } else { "Undid" }
             )),
             cx,
         );
@@ -139,49 +130,62 @@ impl CadenceView {
         &mut self,
         event_id: EventId,
         draft: &crate::domain::EventDraft,
-    ) -> Result<(), crate::domain::RepositoryError> {
+    ) -> Result<(), RepositoryError> {
         let mut event = self
             .repository
             .event(event_id)?
-            .ok_or(crate::domain::RepositoryError::EventNotFound)?;
+            .ok_or(RepositoryError::EventNotFound)?;
         event
             .revise(draft.clone(), Timestamp::now())
-            .map_err(|error| crate::domain::RepositoryError::InvalidEntity(error.to_string()))?;
+            .map_err(|error| RepositoryError::InvalidEntity(error.to_string()))?;
         self.repository.update_event(event)
     }
 
-    fn restore_snapshot_category_state(
+    fn restore_calendar_snapshot(
         &mut self,
-        snapshot: &crate::store::PersistenceSnapshot,
+        current: &PersistenceSnapshot,
+        source: &PersistenceSnapshot,
+        target: &PersistenceSnapshot,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) {
-        self.settings = snapshot.settings.clone();
-        self.notifications_enabled = snapshot.preferences.notifications_enabled;
-        self.reduce_motion = snapshot.preferences.reduce_motion;
-        self.appearance = snapshot.preferences.appearance.clone();
-        cx.set_reduce_motion(self.reduce_motion);
-        super::super::appearance::apply(&self.appearance, Some(window), cx);
-        let filter = snapshot
-            .preferences
-            .category_filter
-            .filter(|id| {
-                snapshot
-                    .categories
-                    .iter()
-                    .any(|category| category.id() == *id && category.is_visible())
-            })
-            .map_or(
-                crate::calendar::CategoryFilter::All,
-                crate::calendar::CategoryFilter::Only,
-            );
-        self.state.set_category_filter(filter);
-        self.last_category = self.last_category.filter(|id| {
-            snapshot
+    ) -> Result<(), RepositoryError> {
+        let mut repository = InMemoryRepository::from_snapshot(target)?;
+        if current.settings != target.settings {
+            repository.replace_settings(current.settings.clone())?;
+        }
+
+        // Hiding or deleting the filtered category clears the filter. Reverse that
+        // change only if the user hasn't since chosen a different filter.
+        let categories_changed = source.categories != target.categories;
+        let mut filter = current.preferences.category_filter;
+        if categories_changed && filter == source.preferences.category_filter {
+            filter = target.preferences.category_filter;
+        }
+        filter = filter.filter(|id| {
+            target
                 .categories
                 .iter()
-                .any(|category| category.id() == *id)
+                .any(|category| category.id() == *id && category.is_visible())
         });
-        self.sync_category_filter(window, cx);
+        if current.preferences != target.preferences || filter != target.preferences.category_filter
+        {
+            let mut preferences = current.preferences.clone();
+            preferences.category_filter = filter;
+            repository.replace_preferences(preferences)?;
+        }
+
+        self.repository = repository;
+        let filter = filter.map_or(CategoryFilter::All, CategoryFilter::Only);
+        if categories_changed || self.state.category_filter() != filter {
+            self.state.set_category_filter(filter);
+            self.last_category = self.last_category.filter(|id| {
+                target
+                    .categories
+                    .iter()
+                    .any(|category| category.id() == *id)
+            });
+            self.sync_category_filter(window, cx);
+        }
+        Ok(())
     }
 }
